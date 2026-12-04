@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Child | CodeFaiz School</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  (async () => {
+    await DB.seed();
+    const user = App.requireRole('parent');
+    if (!user) return;
+    const page = App.renderLayout('My Child');
+    const kids = DB.where('students', s => s.parent_user_id === user.id);
+    if (!kids.length) { page.innerHTML = '<div class="card">No child linked to your account yet.</div>'; return; }
+    page.innerHTML = kids.map(k => {
+      const cls = DB.find('classes', k.class_id);
+      return `<div class="card"><h2>${App.escapeHtml(k.full_name)}</h2>
+        <p><strong>Admission No:</strong> ${App.escapeHtml(k.admission_no)}</p>
+        <p><strong>Class:</strong> ${App.escapeHtml(cls ? cls.name + ' ' + cls.section : 'Not assigned')}</p>
+        <p><strong>Gender:</strong> ${App.escapeHtml(k.gender)} | <strong>DOB:</strong> ${k.date_of_birth || '-'}</p>
+        <p><strong>Phone:</strong> ${App.escapeHtml(k.phone)} | <strong>Status:</strong> ${App.badge(k.status)}</p></div>`;
+    }).join('');
+  })();
+</script>
+</body>
+</html>

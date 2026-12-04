@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Users | CodeFaiz School</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  (async () => {
+    await DB.seed();
+    const user = App.requireRole('admin');
+    if (!user) return;
+    const page = App.renderLayout('Users');
+
+    // Add user: password is hashed before storing, never saved in plain text.
+    const flashNow = () => { const el = document.getElementById('flash'); if (el) App.showFlash(el); };
+
+    const rows = DB.all('users').slice().sort((a, b) => (a.role + a.name).localeCompare(b.role + b.name));
+    page.innerHTML = `
+      <div id="flash"></div>
+      <div class="card"><h2>Create login account</h2>
+        <form id="f" class="form-grid">
+          <div><label>Name</label><input name="name" required></div>
+          <div><label>Email</label><input type="email" name="email" required></div>
+          <div><label>Temporary Password (min 8)</label><input type="password" name="password" minlength="8" required></div>
+          <div><label>Role</label><select name="role">
+            <option value="teacher">Teacher</option><option value="parent">Parent</option>
+            <option value="student">Student</option><option value="admin">Admin</option></select></div>
+          <div><button class="btn" style="margin-top:22px">Create Account</button></div>
+        </form></div>
+      <div class="toolbar">
+        <form onsubmit="return false"><input placeholder="Search name, email, role" oninput="App.filterTable(this,'rows')"></form>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Created</th><th>Actions</th></tr></thead>
+        <tbody id="rows">
+        ${rows.map(r => `<tr><td>${App.escapeHtml(r.name)}</td><td>${App.escapeHtml(r.email)}</td>
+          <td>${App.cap(r.role)}</td><td>${(r.created_at || '').slice(0, 10)}</td>
+          <td>${r.id !== user.id ? `<button class="btn btn-danger btn-sm" onclick="delUser(${r.id})">Delete</button>` : '<span class="muted">You</span>'}</td></tr>`).join('')}
+        </tbody></table></div>`;
+    flashNow();
+
+    document.getElementById('f').addEventListener('submit', async e => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target).entries());
+      const email = d.email.trim().toLowerCase();
+      if (DB.where('users', u => u.email === email).length) { App.flash('That email already exists.', 'danger'); location.href = 'users.html'; return; }
+      DB.insert('users', { name: d.name.trim(), email, password_hash: await DB.hashPassword(d.password), role: d.role });
+      App.flash('User created.'); location.href = 'users.html';
+    });
+
+    window.delUser = id => {
+      if (!App.confirmDelete('Delete this user account?')) return;
+      DB.remove('users', id); App.flash('User deleted.', 'danger'); location.href = 'users.html';
+    };
+  })();
+</script>
+</body>
+</html>

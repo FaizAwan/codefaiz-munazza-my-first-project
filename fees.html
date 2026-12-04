@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fees & Challans | CodeFaiz School</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  (async () => {
+    await DB.seed();
+    const user = App.requireRole('admin');
+    if (!user) return;
+    const page = App.renderLayout('Fees & Challans');
+    const action = App.qs('action');
+    const editId = App.qs('edit');
+
+    // Next challan number like CH-1005.
+    const nextChallan = () => 'CH-' + (1000 + DB.all('fees').length + 1);
+
+    // ---------- ADD / EDIT ----------
+    if (action === 'add' || editId) {
+      const f = editId ? DB.find('fees', editId) : { challan_no: nextChallan(), fee_type: 'Tuition', paid_amount: 0, due_date: new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10) };
+      if (!f) { App.flash('Challan not found.', 'danger'); location.href = 'fees.html'; return; }
+      const students = DB.all('students');
+      page.innerHTML = `
+        <div class="card"><form id="f">
+          <div class="form-grid">
+            <div><label>Student</label>
+              ${editId ? `<input value="${App.escapeHtml((DB.find('students', f.student_id) || {}).full_name || '')}" disabled>` :
+                `<select name="student_id" required><option value="">-- Select --</option>
+                  ${students.map(s => `<option value="${s.id}">${App.escapeHtml(s.full_name + ' (' + s.admission_no + ')')}</option>`).join('')}</select>`}</div>
+            <div><label>Challan No</label><input name="challan_no" value="${f.challan_no}" ${editId ? 'disabled' : 'required'}></div>
+            <div><label>Fee Type</label><input name="fee_type" required value="${App.escapeHtml(f.fee_type)}"></div>
+            <div><label>Amount (PKR)</label><input type="number" step="0.01" min="0" name="amount" required value="${f.amount ?? ''}"></div>
+            <div><label>Paid (PKR)</label><input type="number" step="0.01" min="0" name="paid_amount" value="${f.paid_amount}"></div>
+            <div><label>Due Date</label><input type="date" name="due_date" required value="${f.due_date}"></div>
+          </div>
+          <div class="actions"><button class="btn">${editId ? 'Update' : 'Save Challan'}</button>
+            <a class="btn btn-light" href="fees.html">Cancel</a></div>
+        </form></div>`;
+      document.getElementById('f').addEventListener('submit', e => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(e.target).entries());
+        const amount = Math.round(Number(d.amount) * 100) / 100;
+        // Paid can never exceed the amount.
+        const paid = Math.min(Math.round(Number(d.paid_amount) * 100) / 100, amount);
+        const data = { fee_type: d.fee_type.trim(), amount, paid_amount: paid, due_date: d.due_date, status: DB.feeStatus(amount, paid) };
+        if (editId) { DB.update('fees', editId, data); App.flash('Challan updated.'); }
+        else {
+          DB.insert('fees', { ...data, student_id: Number(d.student_id), challan_no: d.challan_no.trim() });
+          App.flash('Challan created.');
+        }
+        location.href = 'fees.html';
+      });
+      return;
+    }
+
+    // ---------- LIST + SEARCH + TOTALS ----------
+    const rows = DB.all('fees').slice().reverse();
+    const sName = id => (DB.find('students', id) || {}).full_name || '';
+    const sAdm = id => (DB.find('students', id) || {}).admission_no || '';
+    let tA = 0, tP = 0;
+    const body = rows.map(r => {
+      tA += Number(r.amount); tP += Number(r.paid_amount);
+      return `<tr><td>${App.escapeHtml(r.challan_no)}</td>
+        <td>${App.escapeHtml(sName(r.student_id))}<br><small class="muted">${App.escapeHtml(sAdm(r.student_id))}</small></td>
+        <td>${App.escapeHtml(r.fee_type)}</td><td>${r.due_date}</td>
+        <td class="num">${App.money(r.amount)}</td><td class="num">${App.money(r.paid_amount)}</td>
+        <td class="num">${App.money(r.amount - r.paid_amount)}</td><td>${App.badge(r.status)}</td>
+        <td><a class="btn btn-light btn-sm" href="report.html?type=challan&id=${r.id}" target="_blank">Challan</a>
+            <a class="btn btn-light btn-sm" href="fees.html?edit=${r.id}">Edit</a>
+            <button class="btn btn-danger btn-sm" onclick="delFee(${r.id})">Delete</button></td></tr>`;
+    }).join('');
+
+    page.innerHTML = `
+      <div id="flash"></div>
+      <div class="toolbar">
+        <form onsubmit="return false"><input placeholder="Search challan, student, fee type" oninput="App.filterTable(this,'rows')"></form>
+        <div><a class="btn" href="fees.html?action=add">+ Create Challan</a>
+          <a class="btn btn-light" href="report.html?type=fees" target="_blank">🖨 Print Report</a></div>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Challan</th><th>Student</th><th>Fee Type</th><th>Due Date</th><th class="num">Amount</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="rows">${body || '<tr><td colspan="9" class="muted">No challans found.</td></tr>'}</tbody>
+        ${rows.length ? `<tfoot><tr><td colspan="4">Totals</td><td class="num">${App.money(tA)}</td>
+          <td class="num">${App.money(tP)}</td><td class="num">${App.money(tA - tP)}</td><td colspan="2"></td></tr></tfoot>` : ''}
+      </table></div>`;
+    App.showFlash(document.getElementById('flash'));
+
+    window.delFee = id => {
+      if (!App.confirmDelete('Delete this challan?')) return;
+      DB.remove('fees', id); App.flash('Challan deleted.', 'danger'); location.href = 'fees.html';
+    };
+  })();
+</script>
+</body>
+</html>

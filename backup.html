@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Backup / Restore | CodeFaiz School</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  (async () => {
+    await DB.seed();
+    const user = App.requireRole('admin');
+    if (!user) return;
+    const page = App.renderLayout('Backup / Restore');
+    page.innerHTML = `
+      <div id="flash"></div>
+      <div class="card">
+        <h2>Export backup</h2>
+        <p class="muted">Download all data as a file. Keep it safe: it contains the (hashed) login accounts.</p>
+        <button class="btn" id="exp">⬇ Download Backup (.json)</button>
+      </div>
+      <div class="card">
+        <h2>Restore from backup</h2>
+        <p class="muted">Replaces all current data with the file contents.</p>
+        <input type="file" id="file" accept="application/json">
+        <div class="actions"><button class="btn btn-danger" id="imp">Restore</button></div>
+      </div>
+      <div class="card">
+        <h2>Reset demo data</h2>
+        <p class="muted">Deletes everything and reloads the demo data.</p>
+        <button class="btn btn-danger" id="rst">Reset Database</button>
+      </div>`;
+    App.showFlash(document.getElementById('flash'));
+
+    document.getElementById('exp').onclick = () => {
+      const blob = new Blob([DB.exportJson()], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'school-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+    };
+    document.getElementById('imp').onclick = () => {
+      const f = document.getElementById('file').files[0];
+      if (!f) { alert('Choose a backup file first.'); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try { DB.importJson(reader.result); App.flash('Backup restored.'); location.href = 'dashboard.html'; }
+        catch (err) { alert('Could not restore: ' + err.message); }
+      };
+      reader.readAsText(f);
+    };
+    document.getElementById('rst').onclick = () => {
+      if (!App.confirmDelete('Reset all data to demo values?')) return;
+      DB.reset(); App.logout();
+    };
+  })();
+</script>
+</body>
+</html>

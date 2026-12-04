@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exams | CodeFaiz School</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  (async () => {
+    await DB.seed();
+    const user = App.requireRole('admin', 'teacher');
+    if (!user) return;
+    const page = App.renderLayout('Exams');
+    const action = App.qs('action');
+    const editId = App.qs('edit');
+
+    const classes = user.role === 'admin' ? DB.all('classes') : DB.where('classes', c => c.teacher_id === user.id);
+    const classIds = classes.map(c => c.id);
+    const classLabel = id => { const c = DB.find('classes', id); return c ? c.name + ' ' + c.section : ''; };
+
+    // ---------- ADD / EDIT ----------
+    if (action === 'add' || editId) {
+      const x = editId ? DB.find('exams', editId) : { exam_date: new Date().toISOString().slice(0, 10), total_marks: 100, passing_marks: 33 };
+      if (!x) { App.flash('Exam not found.', 'danger'); location.href = 'exams.html'; return; }
+      page.innerHTML = `
+        <div class="card"><form id="f">
+          <div class="form-grid">
+            <div><label>Class</label><select name="class_id" required><option value="">-- Select --</option>
+              ${classes.map(c => `<option value="${c.id}" ${String(x.class_id) === String(c.id) ? 'selected' : ''}>${App.escapeHtml(c.name + ' ' + c.section)}</option>`).join('')}</select></div>
+            <div><label>Title</label><input name="title" required value="${App.escapeHtml(x.title || '')}" placeholder="Midterm"></div>
+            <div><label>Subject</label><input name="subject" required value="${App.escapeHtml(x.subject || '')}"></div>
+            <div><label>Exam Date</label><input type="date" name="exam_date" required value="${x.exam_date}"></div>
+            <div><label>Total Marks</label><input type="number" step="0.5" min="1" name="total_marks" required value="${x.total_marks}"></div>
+            <div><label>Passing Marks</label><input type="number" step="0.5" min="0" name="passing_marks" required value="${x.passing_marks}"></div>
+          </div>
+          <div class="actions"><button class="btn">${editId ? 'Update Exam' : 'Save Exam'}</button>
+            <a class="btn btn-light" href="exams.html">Cancel</a></div>
+        </form></div>`;
+      document.getElementById('f').addEventListener('submit', e => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(e.target).entries());
+        const total = Number(d.total_marks), pass = Number(d.passing_marks);
+        if (pass > total) { App.flash('Passing marks cannot be more than total marks.', 'danger'); location.href = 'exams.html?action=add'; return; }
+        const data = { class_id: Number(d.class_id), title: d.title.trim(), subject: d.subject.trim(), exam_date: d.exam_date, total_marks: total, passing_marks: pass };
+        if (editId) { DB.update('exams', editId, data); App.flash('Exam updated.'); }
+        else { DB.insert('exams', data); App.flash('Exam created.'); }
+        location.href = 'exams.html';
+      });
+      return;
+    }
+
+    // ---------- LIST + SEARCH ----------
+    const rows = DB.where('exams', x => classIds.includes(x.class_id)).sort((a, b) => b.exam_date.localeCompare(a.exam_date));
+    page.innerHTML = `
+      <div id="flash"></div>
+      <div class="toolbar">
+        <form onsubmit="return false"><input placeholder="Search title, subject, class" oninput="App.filterTable(this,'rows')"></form>
+        <a class="btn" href="exams.html?action=add">+ New Exam</a>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Title</th><th>Subject</th><th>Class</th><th>Date</th><th class="num">Total</th><th class="num">Pass</th><th>Actions</th></tr></thead>
+        <tbody id="rows">
+        ${rows.map(r => `<tr><td>${App.escapeHtml(r.title)}</td><td>${App.escapeHtml(r.subject)}</td>
+          <td>${App.escapeHtml(classLabel(r.class_id))}</td><td>${r.exam_date}</td>
+          <td class="num">${r.total_marks}</td><td class="num">${r.passing_marks}</td>
+          <td><a class="btn btn-light btn-sm" href="results.html?exam=${r.id}">Enter Marks</a>
+              <a class="btn btn-light btn-sm" href="exams.html?edit=${r.id}">Edit</a>
+              <button class="btn btn-danger btn-sm" onclick="delExam(${r.id})">Delete</button></td></tr>`).join('')
+          || '<tr><td colspan="7" class="muted">No exams found.</td></tr>'}
+        </tbody></table></div>`;
+    App.showFlash(document.getElementById('flash'));
+
+    window.delExam = id => {
+      if (!App.confirmDelete('Delete this exam and its results?')) return;
+      DB.where('results', r => r.exam_id === id).forEach(r => DB.remove('results', r.id));
+      DB.remove('exams', id); App.flash('Exam deleted.', 'danger'); location.href = 'exams.html';
+    };
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Attendance | CodeFaiz School</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  (async () => {
+    await DB.seed();
+    const user = App.requireRole('student');
+    if (!user) return;
+    const page = App.renderLayout('My Attendance');
+    const me = DB.where('students', s => s.user_id === user.id)[0];
+    if (!me) { page.innerHTML = '<div class="card">No student record linked yet.</div>'; return; }
+    const rows = DB.where('attendance', a => a.student_id === me.id).sort((a, b) => b.att_date.localeCompare(a.att_date));
+    const attended = rows.filter(r => r.status === 'present' || r.status === 'late').length;
+    page.innerHTML = `
+      <div class="stats">
+        <div class="stat"><div class="label">Total Days</div><div class="value">${rows.length}</div></div>
+        <div class="stat"><div class="label">Attended</div><div class="value">${attended}</div></div>
+        <div class="stat"><div class="label">Attendance %</div><div class="value">${DB.attendancePercent(attended, rows.length)}%</div></div>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Date</th><th>Status</th><th>Remarks</th></tr></thead>
+        <tbody>${rows.map(r => `<tr><td>${r.att_date}</td><td>${App.badge(r.status)}</td><td>${App.escapeHtml(r.remarks)}</td></tr>`).join('')
+          || '<tr><td colspan="3" class="muted">No records yet.</td></tr>'}</tbody>
+      </table></div>`;
+  })();
+</script>
+</body>
+</html>
