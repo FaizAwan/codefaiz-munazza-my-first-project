@@ -1,1833 +1,1644 @@
-/* =========================================================
-   CarePulse Clinic Management System — Application Logic
-   ========================================================= */
+(function () {
+  const {
+    loadDB,
+    saveDB,
+    resetDB,
+    uid,
+    escHtml,
+    formatMoney,
+    formatDateTime,
+    localDateKey,
+    generateEan13,
+    renderBarcodeSvg,
+    downloadCsv
+  } = window.RetailStore;
 
-(() => {
-  "use strict";
+  let db = loadDB();
+  let currentView = 'dashboard';
+  let cart = [];
+  let posCategory = 'All';
+  let posSearchQuery = '';
+  let paymentMethod = 'Cash';
+  let productSort = { key: 'name', dir: 1 };
+  let scannerStream = null;
+  let scannerTimer = null;
+  let activeReceiptSaleId = null;
 
-  const STORAGE_KEY = "carepulse_clinic_ms_v1";
-
-  const TODAY = new Date().toISOString().slice(0, 10);
-
-  function createSeedState() {
-    return {
-      clinic: {
-        id: "CLN-2026-884",
-        name: "CarePulse Medical Clinic",
-        phone: "+1 (555) 234-8900",
-        hours: "Mon–Sat 8:00 AM – 8:00 PM",
-        address: "240 Healthway Blvd, Suite 12",
-        photos: [
-          {
-            id: "ph-1",
-            title: "Main Reception",
-            caption: "Bright check-in desk and patient concierge area",
-            src: "images/clinic-reception.jpg",
-            builtIn: true
-          },
-          {
-            id: "ph-2",
-            title: "Consultation Suite",
-            caption: "Modern doctor examination and diagnostic room",
-            src: "images/clinic-consultation.jpg",
-            builtIn: true
-          },
-          {
-            id: "ph-3",
-            title: "Waiting Lounge",
-            caption: "Calm, comfortable patient seating lounge",
-            src: "images/clinic-waiting.jpg",
-            builtIn: true
-          }
-        ]
-      },
-      dashboardConfig: {
-        kpi1Title: "Today's Appointments",
-        kpi1Note: "",
-        kpi2Title: "Active Token",
-        kpi2Note: "",
-        kpi3Title: "Registered Patients",
-        kpi3Note: "",
-        kpi4Title: "Total Revenue",
-        kpi4Note: ""
-      },
-      patients: [
-        {
-          id: "CLN-P-1001",
-          name: "Ayesha Khan",
-          phone: "+1 555-0148",
-          age: 29,
-          gender: "Female",
-          blood: "O+",
-          address: "45 Maple Street",
-          emergency: "+1 555-0192",
-          allergies: "Penicillin allergy",
-          avatarColor: "#0d9488",
-          photo: ""
-        },
-        {
-          id: "CLN-P-1002",
-          name: "Daniel Mercer",
-          phone: "+1 555-0183",
-          age: 44,
-          gender: "Male",
-          blood: "A+",
-          address: "118 Oakwood Ave",
-          emergency: "+1 555-0115",
-          allergies: "None",
-          avatarColor: "#2563eb",
-          photo: ""
-        },
-        {
-          id: "CLN-P-1003",
-          name: "Sofia Alvarez",
-          phone: "+1 555-0167",
-          age: 35,
-          gender: "Female",
-          blood: "B+",
-          address: "78 Pine Crest Rd",
-          emergency: "+1 555-0140",
-          allergies: "Dust mites",
-          avatarColor: "#7c3aed",
-          photo: ""
-        },
-        {
-          id: "CLN-P-1004",
-          name: "Rohan Mehta",
-          phone: "+1 555-0129",
-          age: 52,
-          gender: "Male",
-          blood: "AB+",
-          address: "910 Cedar Lane",
-          emergency: "+1 555-0171",
-          allergies: "Sulfa drugs",
-          avatarColor: "#ea580c",
-          photo: ""
-        }
-      ],
-      appointments: [
-        {
-          id: "APT-1",
-          token: "T-101",
-          patientId: "CLN-P-1001",
-          doctor: "Dr. Sarah Lin",
-          department: "General Medicine",
-          date: TODAY,
-          time: "09:30",
-          priority: "Normal",
-          status: "Completed",
-          reason: "Annual wellness & blood pressure check"
-        },
-        {
-          id: "APT-2",
-          token: "T-102",
-          patientId: "CLN-P-1002",
-          doctor: "Dr. Omar Farooq",
-          department: "Cardiology",
-          date: TODAY,
-          time: "10:15",
-          priority: "Urgent",
-          status: "In Consultation",
-          reason: "Chest tightness & ECG review"
-        },
-        {
-          id: "APT-3",
-          token: "T-103",
-          patientId: "CLN-P-1003",
-          doctor: "Dr. Sarah Lin",
-          department: "General Medicine",
-          date: TODAY,
-          time: "11:00",
-          priority: "Normal",
-          status: "Waiting",
-          reason: "Persistent cough & throat irritation"
-        },
-        {
-          id: "APT-4",
-          token: "T-104",
-          patientId: "CLN-P-1004",
-          doctor: "Dr. Daniel Brooks",
-          department: "Orthopedics",
-          date: TODAY,
-          time: "11:45",
-          priority: "Normal",
-          status: "Waiting",
-          reason: "Knee joint stiffness follow-up"
-        }
-      ],
-      history: [
-        {
-          id: "HIS-1",
-          patientId: "CLN-P-1001",
-          date: TODAY,
-          doctor: "Dr. Sarah Lin",
-          vitals: "118/76 mmHg, 98.4°F, 72 bpm",
-          diagnosis: "Healthy baseline / Mild seasonal fatigue",
-          prescription: "Vitamin D3 1000 IU daily x 30 days",
-          notes: "CBC normal. Encourage hydration and repeat checkup in 6 months."
-        },
-        {
-          id: "HIS-2",
-          patientId: "CLN-P-1002",
-          date: "2026-11-18",
-          doctor: "Dr. Omar Farooq",
-          vitals: "136/86 mmHg, 98.2°F, 80 bpm",
-          diagnosis: "Borderline Hypertension",
-          prescription: "Amlodipine 5mg OD, low-sodium diet",
-          notes: "Monitor home BP twice weekly. Ordered lipid profile."
-        },
-        {
-          id: "HIS-3",
-          patientId: "CLN-P-1003",
-          date: "2026-10-29",
-          doctor: "Dr. Maya Patel",
-          vitals: "114/72 mmHg, 99.1°F, 76 bpm",
-          diagnosis: "Allergic Rhinitis",
-          prescription: "Cetirizine 10mg HS x 7 days",
-          notes: "Avoid cold air exposure and dust triggers."
-        }
-      ],
-      bills: [
-        {
-          id: "INV-2026-01",
-          patientId: "CLN-P-1001",
-          date: TODAY,
-          method: "Card",
-          status: "Paid",
-          discount: 0,
-          tax: 5,
-          items: [
-            { desc: "General Consultation", qty: 1, price: 60 },
-            { desc: "Complete Blood Count (CBC)", qty: 1, price: 35 }
-          ]
-        },
-        {
-          id: "INV-2026-02",
-          patientId: "CLN-P-1002",
-          date: TODAY,
-          method: "Insurance",
-          status: "Pending",
-          discount: 10,
-          tax: 5,
-          items: [
-            { desc: "Cardiology Consultation", qty: 1, price: 110 },
-            { desc: "12-Lead ECG Test", qty: 1, price: 50 }
-          ]
-        },
-        {
-          id: "INV-2026-03",
-          patientId: "CLN-P-1003",
-          date: "2026-10-29",
-          method: "UPI / Online",
-          status: "Paid",
-          discount: 0,
-          tax: 5,
-          items: [
-            { desc: "Consultation & Nebulization", qty: 1, price: 75 }
-          ]
-        }
-      ],
-      nextTokenSeq: 105,
-      nextPatientSeq: 1005,
-      nextBillSeq: 4
-    };
-  }
-
-  let state = loadState();
-  let currentView = "dashboard";
-  let dashboardEditMode = false;
-  let tokenFilterStatus = "all";
-  let billFilterStatus = "all";
-  let masterDataset = "patients";
-  let masterSort = { key: null, dir: "asc" };
-  let masterPage = 1;
-  let wizardStep = 1;
-  let wizardPhotoDataUrl = "";
-  let wizardAvatarColor = "#0d9488";
-
-  // ==================== STORAGE & HELPERS ====================
-
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.clinic && Array.isArray(parsed.patients)) {
-          return parsed;
-        }
-      }
-    } catch (err) {
-      console.warn("Could not read saved clinic data:", err);
-    }
-    return createSeedState();
-  }
-
-  function saveState() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (err) {
-      showToast("Storage full — image or change kept for current session.");
-    }
-  }
-
-  function escapeHtml(value) {
-    return String(value ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
-  function formatMoney(num) {
-    const val = Number(num) || 0;
-    return "$" + val.toFixed(2);
-  }
-
-  function computeBillTotal(bill) {
-    const subtotal = (bill.items || []).reduce(
-      (sum, item) => sum + (Number(item.qty) || 0) * (Number(item.price) || 0),
-      0
-    );
-    const afterDiscount = Math.max(0, subtotal - (Number(bill.discount) || 0));
-    const taxAmount = afterDiscount * ((Number(bill.tax) || 0) / 100);
-    return Number((afterDiscount + taxAmount).toFixed(2));
-  }
-
-  function getPatient(patientId) {
-    return state.patients.find((p) => p.id === patientId) || null;
-  }
-
-  function getInitials(name) {
-    return String(name || "P")
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() || "")
-      .join("") || "P";
-  }
-
-  function statusBadgeClass(status) {
-    switch (status) {
-      case "In Consultation":
-      case "Paid":
-        return "badge-emerald";
-      case "Waiting":
-      case "Pending":
-        return "badge-amber";
-      case "Completed":
-        return "badge-blue";
-      case "Partial":
-        return "badge-teal";
-      case "Cancelled":
-      case "Urgent":
-        return "badge-rose";
-      default:
-        return "badge-slate";
-    }
-  }
-
-  function showToast(msg) {
-    const container = document.getElementById("toastContainer");
-    const toast = document.createElement("div");
-    toast.className = "toast";
-    toast.textContent = msg;
-    container.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
-  }
-
-  function openModal(id) {
-    document.getElementById(id).classList.remove("hidden");
-  }
-
-  function closeModal(id) {
-    document.getElementById(id).classList.add("hidden");
-  }
-
-  // ==================== NAVIGATION ====================
-
-  const VIEW_TITLES = {
-    dashboard: "Dashboard",
-    appointments: "Appointments & Tokens",
-    patients: "Patients & Medical History",
-    billing: "Billing & Invoices",
-    datatable: "Master Data Table",
-    createid: "Create ID & Pics of Clinic"
+  const VIEW_META = {
+    dashboard: { title: 'Dashboard', subtitle: 'Live store overview & performance' },
+    pos: { title: 'Cashier / POS', subtitle: 'Scan barcodes, build cart & print receipts' },
+    products: { title: 'Products & Stock', subtitle: 'Inventory, barcodes, pricing & margins' },
+    customers: { title: 'Customers', subtitle: 'Customer directory & purchase totals' },
+    sales: { title: 'Sales & Receipts', subtitle: 'Transaction data table, reprints & refunds' },
+    reports: { title: 'Daily Report & P&L', subtitle: 'Profit, loss, expenses & Z-report' },
+    settings: { title: 'Shop Settings', subtitle: 'Receipt profile, tax & backups' }
   };
 
-  function switchView(viewName) {
-    if (!VIEW_TITLES[viewName]) return;
-    currentView = viewName;
+  const $ = (id) => document.getElementById(id);
+  const money = (v) => formatMoney(v, db.settings.currency || '$');
 
-    document.querySelectorAll(".view").forEach((el) => el.classList.remove("active"));
-    document.getElementById(`view-${viewName}`).classList.add("active");
-
-    document.querySelectorAll(".nav-item").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.view === viewName);
-    });
-
-    document.getElementById("currentViewTitle").textContent = VIEW_TITLES[viewName];
-
-    // Close mobile sidebar drawer
-    document.getElementById("sidebar").classList.remove("open");
-    document.getElementById("sidebarBackdrop").classList.remove("open");
-
-    renderAll();
+  function showToast(message, type = '') {
+    const container = $('toastContainer');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.remove();
+    }, 3200);
   }
 
-  // ==================== RENDERING ====================
-
-  function renderAll() {
-    renderHeaderAndClinicInfo();
-    renderDashboard();
-    renderAppointments();
-    renderPatients();
-    renderBilling();
-    renderMasterTable();
-    renderClinicGallery();
-    populatePatientSelects();
+  function persist() {
+    saveDB(db);
+    updateLowStockBadge();
   }
 
-  function renderHeaderAndClinicInfo() {
-    const now = new Date();
-    document.getElementById("currentDateText").textContent = now.toLocaleDateString(undefined, {
-      weekday: "short",
-      year: "numeric",
-      month: "short",
-      day: "numeric"
+  function updateLowStockBadge() {
+    const lowCount = db.products.filter((p) => p.stock <= p.minStock).length;
+    const badge = $('lowStockNavBadge');
+    if (lowCount > 0) {
+      badge.textContent = lowCount;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+
+  function syncBrandHeader() {
+    const name = db.settings.shopName || 'Nova Mart Retail';
+    $('sidebarShopName').textContent = name;
+    const initials = name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('') || 'NP';
+    $('brandLogo').textContent = initials;
+  }
+
+  function switchView(view) {
+    if (!VIEW_META[view]) return;
+    currentView = view;
+    document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+    $(`view-${view}`).classList.add('active');
+
+    document.querySelectorAll('.nav-btn, .mobile-nav-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === view);
     });
 
-    document.getElementById("sidebarClinicName").textContent = state.clinic.name;
-    document.getElementById("sidebarClinicId").textContent = `ID: ${state.clinic.id}`;
+    $('pageTitle').textContent = VIEW_META[view].title;
+    $('pageSubtitle').textContent = VIEW_META[view].subtitle;
 
-    const waitingCount = state.appointments.filter(
-      (a) => a.status === "Waiting" || a.status === "In Consultation"
-    ).length;
-    document.getElementById("navTokenBadge").textContent = waitingCount;
+    $('sidebar').classList.remove('open');
+    $('sidebarBackdrop').classList.remove('open');
 
-    // Sync Clinic Profile form
-    document.getElementById("clinicIdInput").value = state.clinic.id;
-    document.getElementById("clinicNameInput").value = state.clinic.name;
-    document.getElementById("clinicPhoneInput").value = state.clinic.phone;
-    document.getElementById("clinicHoursInput").value = state.clinic.hours;
-    document.getElementById("clinicAddressInput").value = state.clinic.address;
+    renderCurrentView();
+    if (view === 'pos') {
+      setTimeout(() => $('posBarcodeInput')?.focus(), 80);
+    }
+  }
+
+  function renderCurrentView() {
+    syncBrandHeader();
+    updateLowStockBadge();
+    if (currentView === 'dashboard') renderDashboard();
+    if (currentView === 'pos') renderPOS();
+    if (currentView === 'products') renderProductsTable();
+    if (currentView === 'customers') renderCustomersTable();
+    if (currentView === 'sales') renderSalesTable();
+    if (currentView === 'reports') renderReports();
+    if (currentView === 'settings') renderSettings();
+  }
+
+  /* ---------------- GLOBAL SEARCH ---------------- */
+  function handleGlobalSearch() {
+    const q = $('globalSearchInput').value.trim().toLowerCase();
+    const box = $('globalSearchResults');
+    if (!q) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    const matchedProducts = db.products
+      .filter((p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.barcode.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q)
+      )
+      .slice(0, 5);
+
+    const matchedCustomers = db.customers
+      .filter((c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.phone || '').toLowerCase().includes(q)
+      )
+      .slice(0, 4);
+
+    const matchedSales = db.sales
+      .filter((s) =>
+        s.receiptNo.toLowerCase().includes(q) ||
+        s.customerName.toLowerCase().includes(q)
+      )
+      .slice(0, 4);
+
+    let html = '';
+    if (matchedProducts.length) {
+      html += `<div class="search-group-title">Products (${matchedProducts.length})</div>`;
+      html += matchedProducts
+        .map(
+          (p) => `
+          <button type="button" class="search-item" data-search-type="product" data-id="${escHtml(p.id)}">
+            <div>
+              <strong>${escHtml(p.name)}</strong>
+              <div class="muted" style="font-size:11px;">${escHtml(p.barcode)} • Stock: ${p.stock}</div>
+            </div>
+            <strong class="num">${money(p.price)}</strong>
+          </button>`
+        )
+        .join('');
+    }
+    if (matchedCustomers.length) {
+      html += `<div class="search-group-title">Customers (${matchedCustomers.length})</div>`;
+      html += matchedCustomers
+        .map(
+          (c) => `
+          <button type="button" class="search-item" data-search-type="customer" data-id="${escHtml(c.id)}">
+            <div>
+              <strong>${escHtml(c.name)}</strong>
+              <div class="muted" style="font-size:11px;">${escHtml(c.phone)}</div>
+            </div>
+            <span class="badge badge-neutral">${c.orders} orders</span>
+          </button>`
+        )
+        .join('');
+    }
+    if (matchedSales.length) {
+      html += `<div class="search-group-title">Receipts (${matchedSales.length})</div>`;
+      html += matchedSales
+        .map(
+          (s) => `
+          <button type="button" class="search-item" data-search-type="sale" data-id="${escHtml(s.id)}">
+            <div>
+              <strong>${escHtml(s.receiptNo)}</strong>
+              <div class="muted" style="font-size:11px;">${escHtml(s.customerName)} • ${formatDateTime(s.date)}</div>
+            </div>
+            <strong class="num">${money(s.total)}</strong>
+          </button>`
+        )
+        .join('');
+    }
+
+    if (!html) {
+      html = `<div class="empty-state" style="padding:18px;">No matches for "${escHtml(q)}"</div>`;
+    }
+
+    box.innerHTML = html;
+    box.classList.remove('hidden');
+  }
+
+  /* ---------------- DASHBOARD ---------------- */
+  function computeMetricsForDate(dateKey) {
+    const daySales = db.sales.filter((s) => localDateKey(s.date) === dateKey && s.status === 'Completed');
+    const dayExpenses = db.expenses.filter((e) => e.date === dateKey);
+    const revenue = daySales.reduce((acc, s) => acc + s.total, 0);
+    const grossProfit = daySales.reduce((acc, s) => acc + s.profit, 0);
+    const expenses = dayExpenses.reduce((acc, e) => acc + e.amount, 0);
+    const netProfit = grossProfit - expenses;
+    return { count: daySales.length, revenue, grossProfit, expenses, netProfit };
   }
 
   function renderDashboard() {
-    const viewEl = document.getElementById("view-dashboard");
-    viewEl.classList.toggle("dashboard-editing", dashboardEditMode);
-    document.getElementById("dashboardEditBanner").classList.toggle("hidden", !dashboardEditMode);
-    document.getElementById("dashboardEditLabel").textContent = dashboardEditMode ? "Editing Active" : "Edit Dashboard";
-    document.querySelectorAll(".dash-edit-chip").forEach((chip) => {
-      chip.classList.toggle("hidden", !dashboardEditMode);
-    });
+    const todayKey = localDateKey();
+    const today = computeMetricsForDate(todayKey);
+    const lowStock = db.products.filter((p) => p.stock <= p.minStock);
+    const inventoryValue = db.products.reduce((acc, p) => acc + p.cost * p.stock, 0);
+    const netProfitPositive = today.netProfit >= 0;
 
-    const todayAppts = state.appointments.filter((a) => a.date === TODAY && a.status !== "Cancelled");
-    const waitingAppts = state.appointments.filter((a) => a.status === "Waiting");
-    const currentServing = state.appointments.find((a) => a.status === "In Consultation");
-    const totalCollected = state.bills
-      .filter((b) => b.status === "Paid")
-      .reduce((s, b) => s + computeBillTotal(b), 0);
-    const totalPending = state.bills
-      .filter((b) => b.status !== "Paid")
-      .reduce((s, b) => s + computeBillTotal(b), 0);
-
-    const cfg = state.dashboardConfig;
-    document.getElementById("kpiLabel1").textContent = cfg.kpi1Title || "Today's Appointments";
-    document.getElementById("kpiAppointments").textContent = todayAppts.length;
-    document.getElementById("kpiAppointmentsMeta").textContent =
-      cfg.kpi1Note || `${waitingAppts.length} waiting in queue`;
-
-    document.getElementById("kpiLabel2").textContent = cfg.kpi2Title || "Active Token";
-    document.getElementById("kpiCurrentToken").textContent = currentServing ? currentServing.token : "—";
-    document.getElementById("kpiCurrentTokenMeta").textContent =
-      cfg.kpi2Note ||
-      (currentServing
-        ? `${getPatient(currentServing.patientId)?.name || "Patient"} • ${currentServing.doctor}`
-        : "No active consultation");
-
-    document.getElementById("kpiLabel3").textContent = cfg.kpi3Title || "Registered Patients";
-    document.getElementById("kpiPatients").textContent = state.patients.length;
-    document.getElementById("kpiPatientsMeta").textContent = cfg.kpi3Note || "Clinic IDs issued";
-
-    document.getElementById("kpiLabel4").textContent = cfg.kpi4Title || "Total Revenue";
-    document.getElementById("kpiRevenue").textContent = formatMoney(totalCollected);
-    document.getElementById("kpiRevenueMeta").textContent =
-      cfg.kpi4Note || `${formatMoney(totalPending)} pending invoices`;
-
-    // Live Token Queue on Dashboard
-    const queueList = document.getElementById("dashboardTokenList");
-    const activeTokens = state.appointments
-      .filter((a) => a.status === "In Consultation" || a.status === "Waiting")
-      .slice(0, 5);
-
-    if (activeTokens.length === 0) {
-      queueList.innerHTML = `<p class="muted-text">No patients waiting in the queue. Click "+ Issue Token" to add one.</p>`;
-    } else {
-      queueList.innerHTML = activeTokens
-        .map((appt) => {
-          const pat = getPatient(appt.patientId);
-          const isServing = appt.status === "In Consultation";
-          return `
-            <div class="token-queue-item ${isServing ? "is-serving" : ""}">
-              <div class="token-left">
-                <span class="token-pill">${escapeHtml(appt.token)}</span>
-                <div class="token-info">
-                  <strong>${escapeHtml(pat?.name || "Unknown Patient")}</strong>
-                  <span>${escapeHtml(appt.doctor)} &bull; ${escapeHtml(appt.time)}</span>
-                </div>
-              </div>
-              <div class="token-right">
-                <span class="badge ${statusBadgeClass(appt.status)}">${escapeHtml(appt.status)}</span>
-                ${
-                  dashboardEditMode
-                    ? `<button class="btn btn-outline btn-sm" onclick="window.__clinicApp.editAppointment('${escapeHtml(appt.id)}')">Edit</button>`
-                    : isServing
-                    ? `<button class="btn btn-soft btn-sm" onclick="window.__clinicApp.setTokenStatus('${escapeHtml(appt.id)}','Completed')">Done</button>`
-                    : `<button class="btn btn-outline btn-sm" onclick="window.__clinicApp.setTokenStatus('${escapeHtml(appt.id)}','In Consultation')">Serve</button>`
-                }
-              </div>
-            </div>
-          `;
-        })
-        .join("");
-    }
-
-    // Clinic Showcase Card
-    document.getElementById("dashClinicTitle").textContent = state.clinic.name;
-    document.getElementById("dashClinicSubtitle").textContent = `Clinic ID: ${state.clinic.id} • ${state.clinic.hours}`;
-    document.getElementById("dashClinicAddress").textContent = state.clinic.address;
-    const firstPic = state.clinic.photos[0];
-    if (firstPic) {
-      document.getElementById("dashClinicHeroImg").src = firstPic.src;
-      document.getElementById("dashClinicHeroImg").alt = firstPic.title;
-    }
-
-    const thumbsWrap = document.getElementById("dashClinicThumbs");
-    thumbsWrap.innerHTML = state.clinic.photos
-      .slice(0, 3)
-      .map(
-        (ph) => `
-        <div class="clinic-mini-thumb" title="${escapeHtml(ph.title)}" onclick="window.__clinicApp.openPhotoLightbox('${escapeHtml(ph.id)}')">
-          <img src="${escapeHtml(ph.src)}" alt="${escapeHtml(ph.title)}" />
+    $('dashboardKpis').innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Today's Revenue</span>
+          <span class="kpi-icon" style="background:var(--primary-soft);color:var(--primary);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          </span>
         </div>
-      `
-      )
-      .join("");
+        <div class="kpi-value num">${money(today.revenue)}</div>
+        <div class="kpi-sub">${today.count} completed sale${today.count === 1 ? '' : 's'} today</div>
+      </div>
 
-    // Recent Patient Visits & Bills
-    const recentBody = document.getElementById("dashboardRecentBody");
-    recentBody.innerHTML = state.patients
-      .slice(0, 5)
-      .map((pat) => {
-        const lastVisit = state.history.find((h) => h.patientId === pat.id);
-        const latestBill = state.bills.find((b) => b.patientId === pat.id);
-        const latestAppt = state.appointments.find((a) => a.patientId === pat.id);
-        return `
-          <tr>
-            <td><strong>${escapeHtml(pat.id)}</strong></td>
-            <td>${escapeHtml(pat.name)}</td>
-            <td>${escapeHtml(lastVisit?.doctor || latestAppt?.doctor || "—")}</td>
-            <td>${escapeHtml(lastVisit?.date || latestAppt?.token || "New Patient")}</td>
-            <td>
-              ${
-                latestBill
-                  ? `<span class="badge ${statusBadgeClass(latestBill.status)}">${escapeHtml(latestBill.status)} (${formatMoney(computeBillTotal(latestBill))})</span>`
-                  : `<span class="badge badge-slate">No Bill</span>`
-              }
-            </td>
-            <td>
-              <div class="table-actions">
-                <button class="btn btn-soft btn-sm" onclick="window.__clinicApp.openPatientHistory('${escapeHtml(pat.id)}')">History</button>
-                ${
-                  dashboardEditMode
-                    ? `<button class="btn btn-outline btn-sm" onclick="window.__clinicApp.openPatientEdit('${escapeHtml(pat.id)}')">Edit</button>`
-                    : `<button class="btn btn-outline btn-sm" onclick="window.__clinicApp.printPatientIdCard('${escapeHtml(pat.id)}')">ID Card</button>`
-                }
-              </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
-  }
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Today's Net ${netProfitPositive ? 'Profit' : 'Loss'}</span>
+          <span class="kpi-icon" style="background:${netProfitPositive ? 'var(--success-soft)' : 'var(--danger-soft)'};color:${netProfitPositive ? 'var(--success)' : 'var(--danger)'};">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          </span>
+        </div>
+        <div class="kpi-value num ${netProfitPositive ? 'text-success' : 'text-danger'}">${money(today.netProfit)}</div>
+        <div class="kpi-sub">Gross profit ${money(today.grossProfit)} − Expenses ${money(today.expenses)}</div>
+      </div>
 
-  function renderAppointments() {
-    const serving = state.appointments.find((a) => a.status === "In Consultation");
-    const servingPatient = serving ? getPatient(serving.patientId) : null;
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Inventory Stock Value</span>
+          <span class="kpi-icon" style="background:var(--info-soft);color:var(--info);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8l-9-5-9 5v8l9 5 9-5z"/></svg>
+          </span>
+        </div>
+        <div class="kpi-value num">${money(inventoryValue)}</div>
+        <div class="kpi-sub">${db.products.length} active products in catalog</div>
+      </div>
 
-    document.getElementById("servingTokenNumber").textContent = serving ? serving.token : "—";
-    document.getElementById("servingPatientName").textContent = serving
-      ? servingPatient?.name || "Patient"
-      : "No active consultation";
-    document.getElementById("servingDoctorInfo").textContent = serving
-      ? `${serving.doctor} (${serving.department}) • ${serving.reason || "General visit"}`
-      : 'Click "Call Next Waiting" or book a token to begin.';
-
-    document.getElementById("completeCurrentTokenBtn").disabled = !serving;
-    document.getElementById("printCurrentTokenBtn").disabled = !serving;
-
-    const query = (document.getElementById("appointmentSearchInput").value || "").trim().toLowerCase();
-    const filtered = state.appointments.filter((appt) => {
-      if (tokenFilterStatus !== "all" && appt.status !== tokenFilterStatus) return false;
-      if (!query) return true;
-      const patName = (getPatient(appt.patientId)?.name || "").toLowerCase();
-      return (
-        appt.token.toLowerCase().includes(query) ||
-        patName.includes(query) ||
-        appt.doctor.toLowerCase().includes(query) ||
-        appt.department.toLowerCase().includes(query)
-      );
-    });
-
-    const tbody = document.getElementById("appointmentsTableBody");
-    if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="muted-text">No appointments or tokens match this filter.</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = filtered
-      .map((appt) => {
-        const pat = getPatient(appt.patientId);
-        return `
-          <tr>
-            <td><strong>${escapeHtml(appt.token)}</strong></td>
-            <td>
-              <div><strong>${escapeHtml(pat?.name || "Unknown")}</strong></div>
-              <div class="muted-text">${escapeHtml(appt.patientId)}</div>
-            </td>
-            <td>
-              <div>${escapeHtml(appt.doctor)}</div>
-              <div class="muted-text">${escapeHtml(appt.department)}</div>
-            </td>
-            <td>${escapeHtml(appt.date)}<br><span class="muted-text">${escapeHtml(appt.time)}</span></td>
-            <td><span class="badge ${appt.priority === "Urgent" ? "badge-rose" : "badge-slate"}">${escapeHtml(appt.priority)}</span></td>
-            <td><span class="badge ${statusBadgeClass(appt.status)}">${escapeHtml(appt.status)}</span></td>
-            <td>
-              <div class="table-actions">
-                ${
-                  appt.status === "Waiting"
-                    ? `<button class="btn btn-soft btn-sm" onclick="window.__clinicApp.setTokenStatus('${escapeHtml(appt.id)}','In Consultation')">Call</button>`
-                    : ""
-                }
-                ${
-                  appt.status === "In Consultation"
-                    ? `<button class="btn btn-primary btn-sm" onclick="window.__clinicApp.setTokenStatus('${escapeHtml(appt.id)}','Completed')">Complete</button>`
-                    : ""
-                }
-                <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.printTokenSlip('${escapeHtml(appt.id)}')">Slip</button>
-                <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.editAppointment('${escapeHtml(appt.id)}')">Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="window.__clinicApp.deleteAppointment('${escapeHtml(appt.id)}')">Del</button>
-              </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
-  }
-
-  function renderPatients() {
-    const query = (document.getElementById("patientFilterInput").value || "").trim().toLowerCase();
-    const gender = document.getElementById("patientGenderFilter").value;
-
-    const filtered = state.patients.filter((pat) => {
-      if (gender !== "all" && pat.gender !== gender) return false;
-      if (!query) return true;
-      return (
-        pat.id.toLowerCase().includes(query) ||
-        pat.name.toLowerCase().includes(query) ||
-        pat.phone.toLowerCase().includes(query) ||
-        pat.blood.toLowerCase().includes(query)
-      );
-    });
-
-    const grid = document.getElementById("patientsGrid");
-    if (filtered.length === 0) {
-      grid.innerHTML = `<div class="card"><p class="muted-text">No patients found. Click "+ Simple Create Patient ID" to register one.</p></div>`;
-      return;
-    }
-
-    grid.innerHTML = filtered
-      .map((pat) => {
-        const visitsCount = state.history.filter((h) => h.patientId === pat.id).length;
-        const avatarContent = pat.photo
-          ? `<img src="${escapeHtml(pat.photo)}" alt="${escapeHtml(pat.name)}" />`
-          : escapeHtml(getInitials(pat.name));
-
-        return `
-          <article class="patient-card">
-            <div class="patient-card-top">
-              <div class="avatar-circle" style="background:${escapeHtml(pat.avatarColor || "#0d9488")}">${avatarContent}</div>
-              <div>
-                <h4>${escapeHtml(pat.name)}</h4>
-                <p class="muted-text">${escapeHtml(pat.id)} &bull; ${escapeHtml(pat.phone)}</p>
-              </div>
-            </div>
-            <div class="patient-meta-list">
-              <span><strong>Age/Gender:</strong> ${escapeHtml(pat.age)} / ${escapeHtml(pat.gender)}</span>
-              <span><strong>Blood:</strong> ${escapeHtml(pat.blood)}</span>
-              <span><strong>Visits:</strong> ${visitsCount} record(s)</span>
-              <span><strong>Alerts:</strong> ${escapeHtml(pat.allergies || "None")}</span>
-            </div>
-            <div class="patient-card-actions">
-              <button class="btn btn-soft btn-sm" onclick="window.__clinicApp.openPatientHistory('${escapeHtml(pat.id)}')">Patient History</button>
-              <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.printPatientIdCard('${escapeHtml(pat.id)}')">ID Card</button>
-              <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.openPatientEdit('${escapeHtml(pat.id)}')">Edit</button>
-              <button class="btn btn-danger btn-sm" onclick="window.__clinicApp.deletePatient('${escapeHtml(pat.id)}')">Del</button>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
-  }
-
-  function renderBilling() {
-    const totalBilled = state.bills.reduce((s, b) => s + computeBillTotal(b), 0);
-    const paidSum = state.bills
-      .filter((b) => b.status === "Paid")
-      .reduce((s, b) => s + computeBillTotal(b), 0);
-    const pendingSum = totalBilled - paidSum;
-
-    document.getElementById("billTotalAmount").textContent = formatMoney(totalBilled);
-    document.getElementById("billPaidAmount").textContent = formatMoney(paidSum);
-    document.getElementById("billPendingAmount").textContent = formatMoney(pendingSum);
-
-    const query = (document.getElementById("billSearchInput").value || "").trim().toLowerCase();
-    const filtered = state.bills.filter((b) => {
-      if (billFilterStatus !== "all" && b.status !== billFilterStatus) return false;
-      if (!query) return true;
-      const patName = (getPatient(b.patientId)?.name || "").toLowerCase();
-      return b.id.toLowerCase().includes(query) || patName.includes(query);
-    });
-
-    const tbody = document.getElementById("billsTableBody");
-    if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="muted-text">No invoices match your filter.</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = filtered
-      .map((bill) => {
-        const pat = getPatient(bill.patientId);
-        const total = computeBillTotal(bill);
-        const summary = (bill.items || []).map((i) => `${i.desc} (${i.qty})`).join(", ");
-        return `
-          <tr>
-            <td><strong>${escapeHtml(bill.id)}</strong></td>
-            <td>${escapeHtml(pat?.name || bill.patientId)}</td>
-            <td>${escapeHtml(bill.date)}</td>
-            <td class="muted-text">${escapeHtml(summary)}</td>
-            <td><strong>${formatMoney(total)}</strong></td>
-            <td>${escapeHtml(bill.method)}</td>
-            <td><span class="badge ${statusBadgeClass(bill.status)}">${escapeHtml(bill.status)}</span></td>
-            <td>
-              <div class="table-actions">
-                ${
-                  bill.status !== "Paid"
-                    ? `<button class="btn btn-soft btn-sm" onclick="window.__clinicApp.markBillPaid('${escapeHtml(bill.id)}')">Mark Paid</button>`
-                    : ""
-                }
-                <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.printInvoice('${escapeHtml(bill.id)}')">Receipt</button>
-                <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.editBill('${escapeHtml(bill.id)}')">Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="window.__clinicApp.deleteBill('${escapeHtml(bill.id)}')">Del</button>
-              </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
-  }
-
-  function getMasterDatasetConfig() {
-    if (masterDataset === "patients") {
-      return {
-        columns: [
-          { key: "id", label: "Patient ID" },
-          { key: "name", label: "Full Name" },
-          { key: "phone", label: "Phone" },
-          { key: "age", label: "Age" },
-          { key: "gender", label: "Gender" },
-          { key: "blood", label: "Blood" }
-        ],
-        rows: state.patients.map((p) => ({ ...p })),
-        actions: (row) => `
-          <button class="btn btn-soft btn-sm" onclick="window.__clinicApp.openPatientHistory('${escapeHtml(row.id)}')">History</button>
-          <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.openPatientEdit('${escapeHtml(row.id)}')">Edit</button>
-          <button class="btn btn-danger btn-sm" onclick="window.__clinicApp.deletePatient('${escapeHtml(row.id)}')">Del</button>
-        `
-      };
-    }
-    if (masterDataset === "appointments") {
-      return {
-        columns: [
-          { key: "token", label: "Token" },
-          { key: "patientName", label: "Patient" },
-          { key: "doctor", label: "Doctor" },
-          { key: "department", label: "Department" },
-          { key: "date", label: "Date" },
-          { key: "status", label: "Status" }
-        ],
-        rows: state.appointments.map((a) => ({
-          ...a,
-          patientName: getPatient(a.patientId)?.name || a.patientId
-        })),
-        actions: (row) => `
-          <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.editAppointment('${escapeHtml(row.id)}')">Edit</button>
-          <button class="btn btn-danger btn-sm" onclick="window.__clinicApp.deleteAppointment('${escapeHtml(row.id)}')">Del</button>
-        `
-      };
-    }
-    if (masterDataset === "bills") {
-      return {
-        columns: [
-          { key: "id", label: "Invoice #" },
-          { key: "patientName", label: "Patient" },
-          { key: "date", label: "Date" },
-          { key: "method", label: "Method" },
-          { key: "total", label: "Total ($)" },
-          { key: "status", label: "Status" }
-        ],
-        rows: state.bills.map((b) => ({
-          ...b,
-          patientName: getPatient(b.patientId)?.name || b.patientId,
-          total: computeBillTotal(b).toFixed(2)
-        })),
-        actions: (row) => `
-          <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.printInvoice('${escapeHtml(row.id)}')">Print</button>
-          <button class="btn btn-outline btn-sm" onclick="window.__clinicApp.editBill('${escapeHtml(row.id)}')">Edit</button>
-          <button class="btn btn-danger btn-sm" onclick="window.__clinicApp.deleteBill('${escapeHtml(row.id)}')">Del</button>
-        `
-      };
-    }
-    return {
-      columns: [
-        { key: "date", label: "Date" },
-        { key: "patientName", label: "Patient" },
-        { key: "doctor", label: "Doctor" },
-        { key: "diagnosis", label: "Diagnosis" },
-        { key: "prescription", label: "Prescription" }
-      ],
-      rows: state.history.map((h) => ({
-        ...h,
-        patientName: getPatient(h.patientId)?.name || h.patientId
-      })),
-      actions: (row) => `
-        <button class="btn btn-soft btn-sm" onclick="window.__clinicApp.openPatientHistory('${escapeHtml(row.patientId)}')">View Patient</button>
-      `
-    };
-  }
-
-  function renderMasterTable() {
-    const cfg = getMasterDatasetConfig();
-    const query = (document.getElementById("masterTableSearch").value || "").trim().toLowerCase();
-    const perPage = Number(document.getElementById("masterRowsPerPage").value) || 10;
-
-    let rows = cfg.rows.filter((row) => {
-      if (!query) return true;
-      return cfg.columns.some((c) => String(row[c.key] ?? "").toLowerCase().includes(query));
-    });
-
-    if (masterSort.key) {
-      const { key, dir } = masterSort;
-      rows.sort((a, b) => {
-        const va = a[key] ?? "";
-        const vb = b[key] ?? "";
-        if (!isNaN(Number(va)) && !isNaN(Number(vb)) && va !== "" && vb !== "") {
-          return dir === "asc" ? Number(va) - Number(vb) : Number(vb) - Number(va);
-        }
-        return dir === "asc"
-          ? String(va).localeCompare(String(vb))
-          : String(vb).localeCompare(String(va));
-      });
-    }
-
-    const totalPages = Math.max(1, Math.ceil(rows.length / perPage));
-    if (masterPage > totalPages) masterPage = totalPages;
-    const startIdx = (masterPage - 1) * perPage;
-    const pageRows = rows.slice(startIdx, startIdx + perPage);
-
-    const thead = document.getElementById("masterTableHead");
-    thead.innerHTML = `
-      <tr>
-        ${cfg.columns
-          .map((c) => {
-            const arrow = masterSort.key === c.key ? (masterSort.dir === "asc" ? " ▲" : " ▼") : "";
-            return `<th class="sortable" data-sort-key="${escapeHtml(c.key)}">${escapeHtml(c.label)}${arrow}</th>`;
-          })
-          .join("")}
-        <th>Actions</th>
-      </tr>
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Low / Out of Stock</span>
+          <span class="kpi-icon" style="background:var(--warning-soft);color:var(--warning);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </span>
+        </div>
+        <div class="kpi-value num ${lowStock.length ? 'text-warning' : ''}">${lowStock.length}</div>
+        <div class="kpi-sub">${lowStock.filter((p) => p.stock === 0).length} out of stock right now</div>
+      </div>
     `;
 
-    thead.querySelectorAll("th.sortable").forEach((th) => {
-      th.addEventListener("click", () => {
-        const key = th.dataset.sortKey;
-        if (masterSort.key === key) {
-          masterSort.dir = masterSort.dir === "asc" ? "desc" : "asc";
-        } else {
-          masterSort = { key, dir: "asc" };
-        }
-        renderMasterTable();
-      });
-    });
+    render7DayChart();
+    renderLowStockWidget(lowStock);
+    renderDashboardRecentSales();
+  }
 
-    const tbody = document.getElementById("masterTableBody");
-    if (pageRows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${cfg.columns.length + 1}" class="muted-text">No matching records found.</td></tr>`;
-    } else {
-      tbody.innerHTML = pageRows
-        .map(
-          (row) => `
-          <tr>
-            ${cfg.columns.map((c) => `<td>${escapeHtml(row[c.key] ?? "—")}</td>`).join("")}
-            <td><div class="table-actions">${cfg.actions(row)}</div></td>
-          </tr>
-        `
-        )
-        .join("");
+  function render7DayChart() {
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const key = localDateKey(d);
+      const label = d.toLocaleDateString(undefined, { weekday: 'short' });
+      days.push({ key, label, ...computeMetricsForDate(key) });
     }
 
-    document.getElementById("masterTableInfo").textContent =
-      rows.length === 0
-        ? "Showing 0 entries"
-        : `Showing ${startIdx + 1}–${Math.min(startIdx + perPage, rows.length)} of ${rows.length} entries`;
-    document.getElementById("pageIndicator").textContent = `Page ${masterPage} of ${totalPages}`;
-    document.getElementById("prevPageBtn").disabled = masterPage <= 1;
-    document.getElementById("nextPageBtn").disabled = masterPage >= totalPages;
+    const maxVal = Math.max(
+      10,
+      ...days.map((d) => Math.max(d.revenue, Math.abs(d.netProfit)))
+    );
+
+    const w = 560;
+    const h = 210;
+    const padL = 42;
+    const padB = 30;
+    const chartH = h - padB - 20;
+    const groupW = (w - padL - 16) / days.length;
+
+    let svg = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;min-width:440px;height:auto;" xmlns="http://www.w3.org/2000/svg">`;
+    [0, 0.5, 1].forEach((t) => {
+      const y = 20 + chartH * (1 - t);
+      const val = Math.round(maxVal * t);
+      svg += `<line x1="${padL}" y1="${y}" x2="${w - 10}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="3 3"/>`;
+      svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#64748b">${escHtml(db.settings.currency)}${val}</text>`;
+    });
+
+    days.forEach((d, idx) => {
+      const xBase = padL + idx * groupW + groupW * 0.2;
+      const barW = Math.min(20, groupW * 0.28);
+
+      const revH = (d.revenue / maxVal) * chartH;
+      const revY = 20 + chartH - revH;
+
+      const profMag = Math.abs(d.netProfit);
+      const profH = (profMag / maxVal) * chartH;
+      const profY = 20 + chartH - profH;
+      const profColor = d.netProfit >= 0 ? '#059669' : '#dc2626';
+
+      svg += `<rect x="${xBase}" y="${revY}" width="${barW}" height="${Math.max(2, revH)}" rx="4" fill="#4f46e5"><title>${d.label} Revenue: ${money(d.revenue)}</title></rect>`;
+      svg += `<rect x="${xBase + barW + 4}" y="${profY}" width="${barW}" height="${Math.max(2, profH)}" rx="4" fill="${profColor}"><title>${d.label} Net ${d.netProfit >= 0 ? 'Profit' : 'Loss'}: ${money(d.netProfit)}</title></rect>`;
+      svg += `<text x="${xBase + barW + 2}" y="${h - 8}" text-anchor="middle" font-size="11" fill="#475569">${escHtml(d.label)}</text>`;
+    });
+
+    svg += '</svg>';
+    $('dashboardChart').innerHTML = svg;
   }
 
-  function renderClinicGallery() {
-    const grid = document.getElementById("clinicGalleryGrid");
-    grid.innerHTML = state.clinic.photos
-      .map(
-        (ph) => `
-        <div class="gallery-card">
-          <img src="${escapeHtml(ph.src)}" alt="${escapeHtml(ph.title)}" onclick="window.__clinicApp.openPhotoLightbox('${escapeHtml(ph.id)}')" />
-          <div class="gallery-card-body">
-            <span title="${escapeHtml(ph.title)}">${escapeHtml(ph.title)}</span>
-            ${
-              state.clinic.photos.length > 1
-                ? `<button class="btn btn-ghost btn-sm" onclick="window.__clinicApp.removeClinicPhoto('${escapeHtml(ph.id)}')" title="Remove">&times;</button>`
-                : ""
-            }
-          </div>
-        </div>
-      `
-      )
-      .join("");
-  }
-
-  function populatePatientSelects() {
-    const options = state.patients
-      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.id)})</option>`)
-      .join("");
-    document.getElementById("apptPatientSelect").innerHTML = options;
-    document.getElementById("billPatientSelect").innerHTML = options;
-  }
-
-  // ==================== GLOBAL SEARCH BAR ====================
-
-  function handleGlobalSearch() {
-    const input = document.getElementById("globalSearchInput");
-    const clearBtn = document.getElementById("clearSearchBtn");
-    const dropdown = document.getElementById("globalSearchResults");
-    const q = input.value.trim().toLowerCase();
-
-    clearBtn.classList.toggle("hidden", !q);
-    if (!q) {
-      dropdown.classList.add("hidden");
-      dropdown.innerHTML = "";
+  function renderLowStockWidget(lowStock) {
+    const el = $('lowStockList');
+    if (!lowStock.length) {
+      el.innerHTML = `<div class="empty-state" style="padding:20px;">All products are well stocked.</div>`;
       return;
     }
-
-    const hits = [];
-    state.patients.forEach((p) => {
-      if (p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q) || p.phone.toLowerCase().includes(q)) {
-        hits.push({
-          type: "Patient",
-          title: p.name,
-          sub: `${p.id} • ${p.phone}`,
-          action: () => window.__clinicApp.openPatientHistory(p.id)
-        });
-      }
-    });
-
-    state.appointments.forEach((a) => {
-      const patName = getPatient(a.patientId)?.name || "";
-      if (
-        a.token.toLowerCase().includes(q) ||
-        a.doctor.toLowerCase().includes(q) ||
-        patName.toLowerCase().includes(q)
-      ) {
-        hits.push({
-          type: "Token",
-          title: `${a.token} — ${patName}`,
-          sub: `${a.doctor} • ${a.status}`,
-          action: () => {
-            switchView("appointments");
-            document.getElementById("appointmentSearchInput").value = a.token;
-            renderAppointments();
-          }
-        });
-      }
-    });
-
-    state.bills.forEach((b) => {
-      const patName = getPatient(b.patientId)?.name || "";
-      if (b.id.toLowerCase().includes(q) || patName.toLowerCase().includes(q)) {
-        hits.push({
-          type: "Bill",
-          title: `${b.id} — ${patName}`,
-          sub: `${formatMoney(computeBillTotal(b))} • ${b.status}`,
-          action: () => {
-            switchView("billing");
-            document.getElementById("billSearchInput").value = b.id;
-            renderBilling();
-          }
-        });
-      }
-    });
-
-    if (hits.length === 0) {
-      dropdown.innerHTML = `<div class="search-result-item"><span class="muted-text">No clinic records found for "${escapeHtml(q)}"</span></div>`;
-    } else {
-      dropdown.innerHTML = hits
-        .slice(0, 8)
-        .map(
-          (h, idx) => `
-          <div class="search-result-item" data-hit-index="${idx}">
+    el.innerHTML = lowStock
+      .slice(0, 6)
+      .map((p) => {
+        const isOut = p.stock <= 0;
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);">
             <div>
-              <strong>${escapeHtml(h.title)}</strong>
-              <div class="muted-text">${escapeHtml(h.sub)}</div>
+              <div style="font-weight:600;">${escHtml(p.name)}</div>
+              <div class="muted" style="font-size:11px;">Min: ${p.minStock} ${escHtml(p.unit)}</div>
             </div>
-            <span class="search-result-type">${escapeHtml(h.type)}</span>
-          </div>
-        `
-        )
-        .join("");
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="badge ${isOut ? 'badge-danger' : 'badge-warning'}">${p.stock} left</span>
+              <button type="button" class="btn btn-sm btn-secondary" data-restock="${escHtml(p.id)}">+ Stock</button>
+            </div>
+          </div>`;
+      })
+      .join('');
+  }
 
-      dropdown.querySelectorAll("[data-hit-index]").forEach((el) => {
-        el.addEventListener("click", () => {
-          const idx = Number(el.dataset.hitIndex);
-          dropdown.classList.add("hidden");
-          hits[idx]?.action();
-        });
-      });
+  function renderDashboardRecentSales() {
+    const tbody = $('dashboardRecentSales');
+    const recent = [...db.sales].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6);
+    if (!recent.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No sales recorded yet.</td></tr>`;
+      return;
     }
-    dropdown.classList.remove("hidden");
+    tbody.innerHTML = recent
+      .map((s) => {
+        const itemCount = s.items.reduce((a, i) => a + i.qty, 0);
+        const profitClass = s.profit >= 0 ? 'text-success' : 'text-danger';
+        return `
+          <tr>
+            <td><strong>${escHtml(s.receiptNo)}</strong></td>
+            <td class="muted">${formatDateTime(s.date)}</td>
+            <td>${escHtml(s.customerName)}</td>
+            <td>${itemCount}</td>
+            <td><span class="badge badge-neutral">${escHtml(s.paymentMethod)}</span></td>
+            <td class="num"><strong>${money(s.total)}</strong></td>
+            <td class="num ${profitClass}">${money(s.profit)}</td>
+            <td class="table-actions">
+              <button type="button" class="btn btn-sm btn-secondary" data-view-receipt="${escHtml(s.id)}">Receipt</button>
+            </td>
+          </tr>`;
+      })
+      .join('');
   }
 
-  // ==================== 3-STEP PATIENT ID WIZARD ====================
-
-  function generateNextPatientId() {
-    return `CLN-P-${state.nextPatientSeq}`;
+  /* ---------------- CASHIER / POS ---------------- */
+  function renderPOS() {
+    renderPosCategories();
+    renderPosProducts();
+    renderPosCustomersSelect();
+    renderCart();
   }
 
-  function setWizardStep(step) {
-    wizardStep = step;
-    document.getElementById("wizardStepBadge").textContent = `Step ${step} of 3`;
+  function renderPosCategories() {
+    const cats = ['All', ...new Set(db.products.map((p) => p.category).filter(Boolean))];
+    $('posCategoryPills').innerHTML = cats
+      .map(
+        (cat) => `
+        <button type="button" class="pill-btn ${posCategory === cat ? 'active' : ''}" data-pos-cat="${escHtml(cat)}">
+          ${escHtml(cat)}
+        </button>`
+      )
+      .join('');
+  }
 
-    document.querySelectorAll(".step-dot").forEach((dot) => {
-      dot.classList.toggle("active", Number(dot.dataset.step) <= step);
+  function renderPosProducts() {
+    const q = posSearchQuery.trim().toLowerCase();
+    const list = db.products.filter((p) => {
+      const catOk = posCategory === 'All' || p.category === posCategory;
+      const searchOk =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.barcode.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q);
+      return catOk && searchOk;
     });
-    document.querySelectorAll(".wizard-step").forEach((panel) => {
-      panel.classList.toggle("active", Number(panel.dataset.wizardStep) === step);
-    });
 
-    if (step === 2 && !document.getElementById("wizPatientId").value) {
-      document.getElementById("wizPatientId").value = generateNextPatientId();
+    const grid = $('posProductsGrid');
+    if (!list.length) {
+      grid.innerHTML = `<div class="empty-state card" style="grid-column:1/-1;">No matching products found.</div>`;
+      return;
     }
-    if (step === 3) {
-      updateLiveIdCardPreview();
-    }
+
+    grid.innerHTML = list
+      .map((p) => {
+        const out = p.stock <= 0;
+        const low = p.stock > 0 && p.stock <= p.minStock;
+        const badgeClass = out ? 'badge-danger' : low ? 'badge-warning' : 'badge-success';
+        const badgeText = out ? 'Out' : `${p.stock} ${p.unit}`;
+        return `
+          <button type="button" class="pos-product-card" data-add-cart="${escHtml(p.id)}" ${out ? 'disabled' : ''}>
+            <span class="pos-prod-cat">${escHtml(p.category)}</span>
+            <span class="pos-prod-name">${escHtml(p.name)}</span>
+            <span class="pos-prod-sku">${escHtml(p.barcode)}</span>
+            <div class="pos-prod-foot">
+              <span class="pos-prod-price num">${money(p.price)}</span>
+              <span class="badge ${badgeClass}">${escHtml(badgeText)}</span>
+            </div>
+          </button>`;
+      })
+      .join('');
   }
 
-  function updateLiveIdCardPreview() {
-    const name = document.getElementById("wizName").value.trim() || "Patient Name";
-    const age = document.getElementById("wizAge").value || "—";
-    const gender = document.getElementById("wizGender").value;
-    const blood = document.getElementById("wizBlood").value;
-    const phone = document.getElementById("wizPhone").value.trim() || "—";
-    const address = document.getElementById("wizAddress").value.trim() || state.clinic.address;
-    const allergies = document.getElementById("wizAllergies").value.trim() || "None";
-    const pid = document.getElementById("wizPatientId").value || generateNextPatientId();
+  function renderPosCustomersSelect() {
+    const sel = $('posCustomerSelect');
+    const prev = sel.value;
+    sel.innerHTML =
+      `<option value="">Walk-in Customer</option>` +
+      db.customers
+        .map((c) => `<option value="${escHtml(c.id)}">${escHtml(c.name)} (${escHtml(c.phone)})</option>`)
+        .join('');
+    if (prev) sel.value = prev;
+  }
 
-    document.getElementById("cardClinicName").textContent = state.clinic.name;
-    document.getElementById("cardClinicId").textContent = `Clinic ID: ${state.clinic.id}`;
-    document.getElementById("cardPatientName").textContent = name;
-    document.getElementById("cardPatientId").textContent = pid;
-    document.getElementById("cardAgeGender").textContent = `${age} / ${gender}`;
-    document.getElementById("cardBlood").textContent = blood;
-    document.getElementById("cardPhone").textContent = phone;
-    document.getElementById("cardAllergies").textContent = allergies;
-    document.getElementById("cardAddress").textContent = address;
-
-    const photoBox = document.getElementById("cardPhotoBox");
-    photoBox.style.background = wizardAvatarColor;
-    if (wizardPhotoDataUrl) {
-      photoBox.innerHTML = `<img src="${escapeHtml(wizardPhotoDataUrl)}" alt="Patient" />`;
+  function addProductToCart(productId) {
+    const prod = db.products.find((p) => p.id === productId);
+    if (!prod) return;
+    if (prod.stock <= 0) {
+      showToast(`${prod.name} is out of stock.`, 'error');
+      return;
+    }
+    const existing = cart.find((c) => c.productId === productId);
+    if (existing) {
+      if (existing.qty >= prod.stock) {
+        showToast(`Only ${prod.stock} ${prod.unit} available in stock.`, 'warning');
+        return;
+      }
+      existing.qty += 1;
     } else {
-      photoBox.innerHTML = `<span id="cardInitials">${escapeHtml(getInitials(name))}</span>`;
+      cart.push({
+        productId: prod.id,
+        name: prod.name,
+        price: prod.price,
+        cost: prod.cost,
+        qty: 1
+      });
+    }
+    renderCart();
+  }
+
+  function handleBarcodeScanValue(rawCode) {
+    const code = String(rawCode || '').trim();
+    if (!code) return false;
+    const exact = db.products.find(
+      (p) => p.barcode.toLowerCase() === code.toLowerCase() || p.sku.toLowerCase() === code.toLowerCase()
+    );
+    if (exact) {
+      addProductToCart(exact.id);
+      showToast(`Scanned: ${exact.name}`, 'success');
+      $('posBarcodeInput').value = '';
+      posSearchQuery = '';
+      renderPosProducts();
+      return true;
+    }
+    showToast(`Barcode "${code}" not found in products.`, 'error');
+    return false;
+  }
+
+  function getCartTotals() {
+    const subtotal = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
+    const discountRaw = Math.max(0, Number($('cartDiscountInput').value) || 0);
+    const discount = Math.min(subtotal, discountRaw);
+    const taxable = Math.max(0, subtotal - discount);
+    const taxRate = Math.max(0, Number(db.settings.taxRate) || 0);
+    const tax = taxable * (taxRate / 100);
+    const total = taxable + tax;
+    const cogs = cart.reduce((acc, item) => acc + item.cost * item.qty, 0);
+    const profit = taxable - cogs;
+    return { subtotal, discount, taxRate, tax, total, cogs, profit };
+  }
+
+  function renderCart() {
+    const container = $('cartItemsContainer');
+    const count = cart.reduce((a, i) => a + i.qty, 0);
+    $('cartItemCountLabel').textContent = `${count} item${count === 1 ? '' : 's'}`;
+
+    if (!cart.length) {
+      container.innerHTML = `<div class="empty-state" style="padding:28px 10px;">Scan a barcode or tap a product to start a sale.</div>`;
+    } else {
+      container.innerHTML = cart
+        .map(
+          (item) => `
+          <div class="cart-item">
+            <div>
+              <div class="cart-item-title">${escHtml(item.name)}</div>
+              <div class="cart-item-meta num">${money(item.price)} each</div>
+            </div>
+            <div class="qty-stepper">
+              <button type="button" data-cart-dec="${escHtml(item.productId)}">−</button>
+              <span class="num">${item.qty}</span>
+              <button type="button" data-cart-inc="${escHtml(item.productId)}">+</button>
+            </div>
+            <div style="text-align:right;">
+              <div class="num" style="font-weight:700;">${money(item.price * item.qty)}</div>
+              <button type="button" class="btn btn-ghost btn-sm text-danger" style="padding:0 4px;min-height:22px;" data-cart-rem="${escHtml(item.productId)}">Remove</button>
+            </div>
+          </div>`
+        )
+        .join('');
+    }
+
+    const totals = getCartTotals();
+    $('cartSubtotal').textContent = money(totals.subtotal);
+    $('cartTaxLabel').textContent = `Tax (${totals.taxRate}%)`;
+    $('cartTaxAmount').textContent = money(totals.tax);
+    $('cartGrandTotal').textContent = money(totals.total);
+
+    const isCash = paymentMethod === 'Cash';
+    $('cashTenderedWrap').classList.toggle('hidden', !isCash);
+    $('cashChangeRow').classList.toggle('hidden', !isCash);
+
+    if (isCash) {
+      const tendered = Number($('cashTenderedInput').value) || 0;
+      const change = tendered > 0 ? tendered - totals.total : 0;
+      $('cashChangeAmount').textContent = money(Math.max(0, change));
+      $('cashChangeAmount').className = `num ${change < 0 ? 'text-danger' : 'text-success'}`;
     }
   }
 
-  // ==================== BILLING LINE ITEMS ====================
-
-  function addBillItemRow(desc = "", qty = 1, price = 50) {
-    const container = document.getElementById("billItemsContainer");
-    const row = document.createElement("div");
-    row.className = "bill-item-row";
-    row.innerHTML = `
-      <input type="text" class="bi-desc" placeholder="Service / Medicine" value="${escapeHtml(desc)}" required />
-      <input type="number" class="bi-qty" min="1" value="${Number(qty) || 1}" required />
-      <input type="number" class="bi-price" min="0" step="0.01" value="${Number(price) || 0}" required />
-      <button type="button" class="btn btn-danger btn-sm bi-remove">&times;</button>
-    `;
-    row.querySelector(".bi-remove").addEventListener("click", () => {
-      if (container.children.length > 1) {
-        row.remove();
-        recalcBillModalTotal();
-      }
-    });
-    row.querySelectorAll("input").forEach((inp) => inp.addEventListener("input", recalcBillModalTotal));
-    container.appendChild(row);
-    recalcBillModalTotal();
-  }
-
-  function recalcBillModalTotal() {
-    const items = Array.from(document.querySelectorAll("#billItemsContainer .bill-item-row")).map((row) => ({
-      qty: Number(row.querySelector(".bi-qty").value) || 0,
-      price: Number(row.querySelector(".bi-price").value) || 0
-    }));
-    const discount = Number(document.getElementById("billDiscount").value) || 0;
-    const tax = Number(document.getElementById("billTax").value) || 0;
-    const total = computeBillTotal({ items, discount, tax });
-    document.getElementById("billComputedTotal").textContent = formatMoney(total);
-  }
-
-  // ==================== PUBLIC ACTIONS (WINDOW HOOK) ====================
-
-  window.__clinicApp = {
-    setTokenStatus(apptId, newStatus) {
-      if (newStatus === "In Consultation") {
-        // Complete any currently serving token first
-        state.appointments.forEach((a) => {
-          if (a.status === "In Consultation" && a.id !== apptId) {
-            a.status = "Completed";
-          }
-        });
-      }
-      const appt = state.appointments.find((a) => a.id === apptId);
-      if (!appt) return;
-      appt.status = newStatus;
-      saveState();
-      renderAll();
-      showToast(`Token ${appt.token} marked as ${newStatus}`);
-    },
-
-    editAppointment(apptId) {
-      const appt = state.appointments.find((a) => a.id === apptId);
-      if (!appt) return;
-      document.getElementById("appointmentModalTitle").textContent = `Edit Appointment (${appt.token})`;
-      document.getElementById("editAppointmentId").value = appt.id;
-      document.getElementById("apptPatientSelect").value = appt.patientId;
-      document.getElementById("apptDoctor").value = appt.doctor;
-      document.getElementById("apptDepartment").value = appt.department;
-      document.getElementById("apptDate").value = appt.date;
-      document.getElementById("apptTime").value = appt.time;
-      document.getElementById("apptPriority").value = appt.priority;
-      document.getElementById("apptStatus").value = appt.status;
-      document.getElementById("apptReason").value = appt.reason || "";
-      openModal("appointmentModal");
-    },
-
-    deleteAppointment(apptId) {
-      state.appointments = state.appointments.filter((a) => a.id !== apptId);
-      saveState();
-      renderAll();
-      showToast("Appointment removed");
-    },
-
-    openPatientEdit(patientId) {
-      const p = getPatient(patientId);
-      if (!p) return;
-      document.getElementById("editPatId").value = p.id;
-      document.getElementById("editPatName").value = p.name;
-      document.getElementById("editPatPhone").value = p.phone;
-      document.getElementById("editPatAge").value = p.age;
-      document.getElementById("editPatGender").value = p.gender;
-      document.getElementById("editPatBlood").value = p.blood;
-      document.getElementById("editPatAddress").value = p.address || "";
-      document.getElementById("editPatAllergies").value = p.allergies || "";
-      openModal("patientEditModal");
-    },
-
-    deletePatient(patientId) {
-      state.patients = state.patients.filter((p) => p.id !== patientId);
-      state.appointments = state.appointments.filter((a) => a.patientId !== patientId);
-      state.history = state.history.filter((h) => h.patientId !== patientId);
-      state.bills = state.bills.filter((b) => b.patientId !== patientId);
-      saveState();
-      renderAll();
-      showToast("Patient record deleted");
-    },
-
-    openPatientHistory(patientId) {
-      const p = getPatient(patientId);
-      if (!p) return;
-      document.getElementById("visitPatientId").value = p.id;
-      document.getElementById("visitDate").value = TODAY;
-      document.getElementById("addVisitForm").classList.add("hidden");
-
-      document.getElementById("historyPatientTitle").textContent = `${p.name} — Medical History`;
-      document.getElementById("historyPatientMeta").textContent = `${p.id} • Age ${p.age} • ${p.gender} • ${p.phone}`;
-      document.getElementById("historyPatientBadges").innerHTML = `
-        <span class="badge badge-teal">Blood: ${escapeHtml(p.blood)}</span>
-        <span class="badge ${p.allergies && p.allergies !== "None" ? "badge-rose" : "badge-slate"}">Allergies: ${escapeHtml(p.allergies || "None")}</span>
-      `;
-
-      const records = state.history.filter((h) => h.patientId === p.id);
-      const timeline = document.getElementById("historyTimeline");
-      if (records.length === 0) {
-        timeline.innerHTML = `<p class="muted-text">No visit history recorded yet. Click "+ Add Visit Record" above to log a visit.</p>`;
-      } else {
-        timeline.innerHTML = records
-          .map(
-            (r) => `
-            <div class="history-entry">
-              <div class="history-entry-head">
-                <strong>${escapeHtml(r.diagnosis)}</strong>
-                <span class="badge badge-blue">${escapeHtml(r.date)} &bull; ${escapeHtml(r.doctor)}</span>
-              </div>
-              <p class="muted-text"><strong>Vitals:</strong> ${escapeHtml(r.vitals || "Not recorded")}</p>
-              <p class="muted-text"><strong>Rx:</strong> ${escapeHtml(r.prescription || "None")}</p>
-              ${r.notes ? `<p style="margin-top:0.35rem;font-size:0.86rem">${escapeHtml(r.notes)}</p>` : ""}
-            </div>
-          `
-          )
-          .join("");
-      }
-
-      openModal("patientHistoryModal");
-    },
-
-    markBillPaid(billId) {
-      const b = state.bills.find((x) => x.id === billId);
-      if (!b) return;
-      b.status = "Paid";
-      saveState();
-      renderAll();
-      showToast(`Invoice ${b.id} marked as Paid`);
-    },
-
-    editBill(billId) {
-      const b = state.bills.find((x) => x.id === billId);
-      if (!b) return;
-      document.getElementById("billModalTitle").textContent = `Edit Invoice (${b.id})`;
-      document.getElementById("editBillId").value = b.id;
-      document.getElementById("billPatientSelect").value = b.patientId;
-      document.getElementById("billDate").value = b.date;
-      document.getElementById("billMethod").value = b.method;
-      document.getElementById("billStatus").value = b.status;
-      document.getElementById("billDiscount").value = b.discount || 0;
-      document.getElementById("billTax").value = b.tax ?? 5;
-
-      const container = document.getElementById("billItemsContainer");
-      container.innerHTML = "";
-      (b.items || []).forEach((it) => addBillItemRow(it.desc, it.qty, it.price));
-      openModal("billModal");
-    },
-
-    deleteBill(billId) {
-      state.bills = state.bills.filter((b) => b.id !== billId);
-      saveState();
-      renderAll();
-      showToast("Invoice deleted");
-    },
-
-    printTokenSlip(apptId) {
-      const appt = state.appointments.find((a) => a.id === apptId);
-      if (!appt) return;
-      const pat = getPatient(appt.patientId);
-      document.getElementById("printModalTitle").textContent = `Token Slip — ${appt.token}`;
-      document.getElementById("printPreviewContent").innerHTML = `
-        <div class="slip-box">
-          <div class="slip-header">
-            <h3>${escapeHtml(state.clinic.name)}</h3>
-            <p class="muted-text">Clinic ID: ${escapeHtml(state.clinic.id)} &bull; ${escapeHtml(state.clinic.phone)}</p>
-            <div class="slip-token-big">${escapeHtml(appt.token)}</div>
-            <span class="badge ${statusBadgeClass(appt.status)}">${escapeHtml(appt.status)}</span>
-          </div>
-          <p><strong>Patient:</strong> ${escapeHtml(pat?.name || appt.patientId)} (${escapeHtml(appt.patientId)})</p>
-          <p><strong>Doctor:</strong> ${escapeHtml(appt.doctor)} (${escapeHtml(appt.department)})</p>
-          <p><strong>Date &amp; Time:</strong> ${escapeHtml(appt.date)} at ${escapeHtml(appt.time)}</p>
-          <p><strong>Priority:</strong> ${escapeHtml(appt.priority)}</p>
-          <p style="margin-top:0.75rem" class="muted-text">Please stay seated in the waiting lounge until your token is called.</p>
-        </div>
-      `;
-      openModal("printModal");
-    },
-
-    printInvoice(billId) {
-      const bill = state.bills.find((b) => b.id === billId);
-      if (!bill) return;
-      const pat = getPatient(bill.patientId);
-      const total = computeBillTotal(bill);
-      document.getElementById("printModalTitle").textContent = `Invoice Receipt — ${bill.id}`;
-      document.getElementById("printPreviewContent").innerHTML = `
-        <div class="slip-box">
-          <div class="slip-header">
-            <h3>${escapeHtml(state.clinic.name)}</h3>
-            <p class="muted-text">${escapeHtml(state.clinic.address)} &bull; ${escapeHtml(state.clinic.phone)}</p>
-            <p style="margin-top:0.4rem"><strong>INVOICE #${escapeHtml(bill.id)}</strong></p>
-          </div>
-          <p><strong>Billed To:</strong> ${escapeHtml(pat?.name || bill.patientId)} (${escapeHtml(bill.patientId)})</p>
-          <p><strong>Date:</strong> ${escapeHtml(bill.date)} &bull; <strong>Method:</strong> ${escapeHtml(bill.method)} &bull; <strong>Status:</strong> ${escapeHtml(bill.status)}</p>
-          <table class="data-table" style="margin-top:0.85rem">
-            <thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead>
-            <tbody>
-              ${(bill.items || [])
-                .map(
-                  (it) => `
-                  <tr>
-                    <td>${escapeHtml(it.desc)}</td>
-                    <td>${Number(it.qty)}</td>
-                    <td>${formatMoney(it.price)}</td>
-                    <td>${formatMoney((Number(it.qty) || 0) * (Number(it.price) || 0))}</td>
-                  </tr>
-                `
-                )
-                .join("")}
-            </tbody>
-          </table>
-          <div style="margin-top:0.85rem;text-align:right">
-            <p class="muted-text">Discount: ${formatMoney(bill.discount || 0)} &bull; Tax: ${Number(bill.tax || 0)}%</p>
-            <h3>Total: ${formatMoney(total)}</h3>
-          </div>
-        </div>
-      `;
-      openModal("printModal");
-    },
-
-    printPatientIdCard(patientId) {
-      const p = getPatient(patientId);
-      if (!p) return;
-      document.getElementById("printModalTitle").textContent = `Patient ID Card — ${p.id}`;
-      const photoHtml = p.photo
-        ? `<img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" />`
-        : `<span>${escapeHtml(getInitials(p.name))}</span>`;
-      document.getElementById("printPreviewContent").innerHTML = `
-        <div class="id-card-preview-wrap">
-          <div class="patient-id-card">
-            <div class="id-card-header">
-              <div>
-                <div class="id-clinic-name">${escapeHtml(state.clinic.name)}</div>
-                <div class="id-clinic-sub">Clinic ID: ${escapeHtml(state.clinic.id)}</div>
-              </div>
-              <span class="id-badge-tag">PATIENT ID</span>
-            </div>
-            <div class="id-card-body">
-              <div class="id-photo-box" style="background:${escapeHtml(p.avatarColor || "#0d9488")}">${photoHtml}</div>
-              <div class="id-details">
-                <h4>${escapeHtml(p.name)}</h4>
-                <p class="id-number">${escapeHtml(p.id)}</p>
-                <div class="id-meta-grid">
-                  <span><strong>Age/Sex:</strong> <em>${escapeHtml(p.age)} / ${escapeHtml(p.gender)}</em></span>
-                  <span><strong>Blood:</strong> <em>${escapeHtml(p.blood)}</em></span>
-                  <span><strong>Phone:</strong> <em>${escapeHtml(p.phone)}</em></span>
-                  <span><strong>Alerts:</strong> <em>${escapeHtml(p.allergies || "None")}</em></span>
-                </div>
-              </div>
-            </div>
-            <div class="id-card-footer">
-              <span>${escapeHtml(state.clinic.address)}</span>
-              <div class="qr-mock"></div>
-            </div>
-          </div>
-        </div>
-      `;
-      openModal("printModal");
-    },
-
-    openPhotoLightbox(photoId) {
-      const ph = state.clinic.photos.find((x) => x.id === photoId);
-      if (!ph) return;
-      document.getElementById("lightboxTitle").textContent = ph.title;
-      document.getElementById("lightboxImg").src = ph.src;
-      document.getElementById("lightboxCaption").textContent = ph.caption || "";
-      openModal("photoLightboxModal");
-    },
-
-    removeClinicPhoto(photoId) {
-      if (state.clinic.photos.length <= 1) return;
-      state.clinic.photos = state.clinic.photos.filter((x) => x.id !== photoId);
-      saveState();
-      renderAll();
-      showToast("Clinic photo removed");
+  function completeSale() {
+    if (!cart.length) {
+      showToast('Cart is empty. Add products first.', 'warning');
+      return;
     }
-  };
 
-  // ==================== EVENT BINDINGS ====================
-
-  function bindEvents() {
-    // Sidebar nav & goto buttons
-    document.querySelectorAll(".nav-item").forEach((btn) => {
-      btn.addEventListener("click", () => switchView(btn.dataset.view));
-    });
-    document.querySelectorAll("[data-goto]").forEach((btn) => {
-      btn.addEventListener("click", () => switchView(btn.dataset.goto));
-    });
-
-    // Mobile Sidebar Drawer
-    document.getElementById("openSidebarBtn").addEventListener("click", () => {
-      document.getElementById("sidebar").classList.add("open");
-      document.getElementById("sidebarBackdrop").classList.add("open");
-    });
-    const closeDrawer = () => {
-      document.getElementById("sidebar").classList.remove("open");
-      document.getElementById("sidebarBackdrop").classList.remove("open");
-    };
-    document.getElementById("closeSidebarBtn").addEventListener("click", closeDrawer);
-    document.getElementById("sidebarBackdrop").addEventListener("click", closeDrawer);
-
-    // Global Search
-    const searchInput = document.getElementById("globalSearchInput");
-    searchInput.addEventListener("input", handleGlobalSearch);
-    document.getElementById("clearSearchBtn").addEventListener("click", () => {
-      searchInput.value = "";
-      handleGlobalSearch();
-    });
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest(".search-wrapper")) {
-        document.getElementById("globalSearchResults").classList.add("hidden");
-      }
-    });
-
-    // Topbar Quick Buttons
-    const openNewApptModal = () => {
-      document.getElementById("appointmentModalTitle").textContent = "Book Appointment & Issue Token";
-      document.getElementById("editAppointmentId").value = "";
-      document.getElementById("appointmentForm").reset();
-      document.getElementById("apptDate").value = TODAY;
-      document.getElementById("apptTime").value = new Date().toTimeString().slice(0, 5);
-      populatePatientSelects();
-      openModal("appointmentModal");
-    };
-    document.getElementById("quickTokenBtn").addEventListener("click", openNewApptModal);
-    document.getElementById("openAppointmentModalBtn").addEventListener("click", openNewApptModal);
-
-    document.getElementById("quickCreateIdBtn").addEventListener("click", () => switchView("createid"));
-    document.getElementById("openCreateIdFromPatientsBtn").addEventListener("click", () => switchView("createid"));
-
-    // Dashboard Edit Mode
-    const toggleDashEdit = (forceVal) => {
-      dashboardEditMode = typeof forceVal === "boolean" ? forceVal : !dashboardEditMode;
-      renderDashboard();
-    };
-    document.getElementById("toggleDashboardEditBtn").addEventListener("click", () => toggleDashEdit());
-    document.getElementById("doneDashboardEditBtn").addEventListener("click", () => toggleDashEdit(false));
-    document.getElementById("openClinicEditModalBtn").addEventListener("click", () => switchView("createid"));
-
-    document.querySelectorAll(".dash-edit-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const slot = chip.dataset.editKpi;
-        const cfg = state.dashboardConfig;
-        document.getElementById("editKpiSlot").value = slot;
-        document.getElementById("editKpiTitle").value = cfg[`kpi${slot}Title`] || "";
-        document.getElementById("editKpiNote").value = cfg[`kpi${slot}Note`] || "";
-        openModal("kpiEditModal");
-      });
-    });
-
-    document.getElementById("kpiEditForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const slot = document.getElementById("editKpiSlot").value;
-      state.dashboardConfig[`kpi${slot}Title`] = document.getElementById("editKpiTitle").value.trim();
-      state.dashboardConfig[`kpi${slot}Note`] = document.getElementById("editKpiNote").value.trim();
-      saveState();
-      closeModal("kpiEditModal");
-      renderDashboard();
-      showToast("Dashboard card updated");
-    });
-
-    // Call Next Token
-    const callNextWaiting = () => {
-      const next =
-        state.appointments.find((a) => a.status === "Waiting" && a.priority === "Urgent") ||
-        state.appointments.find((a) => a.status === "Waiting");
-      if (!next) {
-        showToast("No waiting tokens in queue.");
+    // Verify stock one more time
+    for (const item of cart) {
+      const prod = db.products.find((p) => p.id === item.productId);
+      if (!prod || prod.stock < item.qty) {
+        showToast(`Insufficient stock for ${item.name}.`, 'error');
         return;
       }
-      window.__clinicApp.setTokenStatus(next.id, "In Consultation");
-    };
-    document.getElementById("callNextTokenBtn").addEventListener("click", callNextWaiting);
-    document.getElementById("callNextTokenBtn2").addEventListener("click", callNextWaiting);
+    }
 
-    document.getElementById("completeCurrentTokenBtn").addEventListener("click", () => {
-      const cur = state.appointments.find((a) => a.status === "In Consultation");
-      if (cur) window.__clinicApp.setTokenStatus(cur.id, "Completed");
-    });
+    const totals = getCartTotals();
+    let tendered = totals.total;
+    let change = 0;
 
-    document.getElementById("printCurrentTokenBtn").addEventListener("click", () => {
-      const cur = state.appointments.find((a) => a.status === "In Consultation");
-      if (cur) window.__clinicApp.printTokenSlip(cur.id);
-    });
-
-    // Appointment Form Submit
-    document.getElementById("appointmentForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const editId = document.getElementById("editAppointmentId").value;
-      const payload = {
-        patientId: document.getElementById("apptPatientSelect").value,
-        doctor: document.getElementById("apptDoctor").value.trim(),
-        department: document.getElementById("apptDepartment").value,
-        date: document.getElementById("apptDate").value,
-        time: document.getElementById("apptTime").value,
-        priority: document.getElementById("apptPriority").value,
-        status: document.getElementById("apptStatus").value,
-        reason: document.getElementById("apptReason").value.trim()
-      };
-
-      if (payload.status === "In Consultation") {
-        state.appointments.forEach((a) => {
-          if (a.status === "In Consultation" && a.id !== editId) a.status = "Completed";
-        });
-      }
-
-      if (editId) {
-        const idx = state.appointments.findIndex((a) => a.id === editId);
-        if (idx !== -1) state.appointments[idx] = { ...state.appointments[idx], ...payload };
-        showToast("Appointment updated");
-      } else {
-        const tokenNum = `T-${state.nextTokenSeq++}`;
-        state.appointments.unshift({
-          id: `APT-${Date.now()}`,
-          token: tokenNum,
-          ...payload
-        });
-        showToast(`Issued Token ${tokenNum}`);
-      }
-
-      saveState();
-      closeModal("appointmentModal");
-      renderAll();
-    });
-
-    // Token Filters
-    document.getElementById("tokenStatusFilters").addEventListener("click", (e) => {
-      const btn = e.target.closest(".pill");
-      if (!btn) return;
-      document.querySelectorAll("#tokenStatusFilters .pill").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      tokenFilterStatus = btn.dataset.status;
-      renderAppointments();
-    });
-    document.getElementById("appointmentSearchInput").addEventListener("input", renderAppointments);
-
-    // Patient Filters & Edit Form
-    document.getElementById("patientFilterInput").addEventListener("input", renderPatients);
-    document.getElementById("patientGenderFilter").addEventListener("change", renderPatients);
-    document.getElementById("patientEditForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const id = document.getElementById("editPatId").value;
-      const pat = getPatient(id);
-      if (!pat) return;
-      pat.name = document.getElementById("editPatName").value.trim();
-      pat.phone = document.getElementById("editPatPhone").value.trim();
-      pat.age = Number(document.getElementById("editPatAge").value) || pat.age;
-      pat.gender = document.getElementById("editPatGender").value;
-      pat.blood = document.getElementById("editPatBlood").value;
-      pat.address = document.getElementById("editPatAddress").value.trim();
-      pat.allergies = document.getElementById("editPatAllergies").value.trim() || "None";
-      saveState();
-      closeModal("patientEditModal");
-      renderAll();
-      showToast("Patient details saved");
-    });
-
-    // Patient History Add Visit
-    document.getElementById("toggleAddVisitBtn").addEventListener("click", () => {
-      document.getElementById("addVisitForm").classList.toggle("hidden");
-    });
-    document.getElementById("cancelAddVisitBtn").addEventListener("click", () => {
-      document.getElementById("addVisitForm").classList.add("hidden");
-    });
-    document.getElementById("addVisitForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const patientId = document.getElementById("visitPatientId").value;
-      state.history.unshift({
-        id: `HIS-${Date.now()}`,
-        patientId,
-        date: document.getElementById("visitDate").value,
-        doctor: document.getElementById("visitDoctor").value.trim(),
-        vitals: document.getElementById("visitVitals").value.trim(),
-        diagnosis: document.getElementById("visitDiagnosis").value.trim(),
-        prescription: document.getElementById("visitPrescription").value.trim(),
-        notes: document.getElementById("visitNotes").value.trim()
-      });
-      saveState();
-      e.target.reset();
-      window.__clinicApp.openPatientHistory(patientId);
-      renderDashboard();
-      renderMasterTable();
-      showToast("Visit record added to patient history");
-    });
-
-    // Billing Modal & Filters
-    const openNewBillModal = () => {
-      document.getElementById("billModalTitle").textContent = "Create Patient Bill";
-      document.getElementById("editBillId").value = "";
-      document.getElementById("billForm").reset();
-      document.getElementById("billDate").value = TODAY;
-      document.getElementById("billTax").value = 5;
-      document.getElementById("billDiscount").value = 0;
-      populatePatientSelects();
-      document.getElementById("billItemsContainer").innerHTML = "";
-      addBillItemRow("Doctor Consultation", 1, 60);
-      openModal("billModal");
-    };
-    document.getElementById("openBillModalBtn").addEventListener("click", openNewBillModal);
-    document.getElementById("dashNewBillBtn").addEventListener("click", openNewBillModal);
-    document.getElementById("addBillItemBtn").addEventListener("click", () => addBillItemRow("", 1, 25));
-    document.getElementById("billDiscount").addEventListener("input", recalcBillModalTotal);
-    document.getElementById("billTax").addEventListener("input", recalcBillModalTotal);
-
-    document.getElementById("billForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const editId = document.getElementById("editBillId").value;
-      const items = Array.from(document.querySelectorAll("#billItemsContainer .bill-item-row")).map((row) => ({
-        desc: row.querySelector(".bi-desc").value.trim(),
-        qty: Number(row.querySelector(".bi-qty").value) || 1,
-        price: Number(row.querySelector(".bi-price").value) || 0
-      }));
-      const payload = {
-        patientId: document.getElementById("billPatientSelect").value,
-        date: document.getElementById("billDate").value,
-        method: document.getElementById("billMethod").value,
-        status: document.getElementById("billStatus").value,
-        discount: Number(document.getElementById("billDiscount").value) || 0,
-        tax: Number(document.getElementById("billTax").value) || 0,
-        items
-      };
-      if (editId) {
-        const idx = state.bills.findIndex((b) => b.id === editId);
-        if (idx !== -1) state.bills[idx] = { ...state.bills[idx], ...payload };
-        showToast("Invoice updated");
-      } else {
-        const seq = String(state.nextBillSeq++).padStart(2, "0");
-        const invId = `INV-2026-${seq}`;
-        state.bills.unshift({ id: invId, ...payload });
-        showToast(`Invoice ${invId} created`);
-      }
-      saveState();
-      closeModal("billModal");
-      renderAll();
-    });
-
-    document.getElementById("billStatusFilters").addEventListener("click", (e) => {
-      const btn = e.target.closest(".pill");
-      if (!btn) return;
-      document.querySelectorAll("#billStatusFilters .pill").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      billFilterStatus = btn.dataset.billStatus;
-      renderBilling();
-    });
-    document.getElementById("billSearchInput").addEventListener("input", renderBilling);
-
-    // Master Data Table Controls
-    document.getElementById("dataTableTabs").addEventListener("click", (e) => {
-      const btn = e.target.closest(".pill");
-      if (!btn) return;
-      document.querySelectorAll("#dataTableTabs .pill").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      masterDataset = btn.dataset.dataset;
-      masterSort = { key: null, dir: "asc" };
-      masterPage = 1;
-      renderMasterTable();
-    });
-    document.getElementById("masterTableSearch").addEventListener("input", () => {
-      masterPage = 1;
-      renderMasterTable();
-    });
-    document.getElementById("masterRowsPerPage").addEventListener("change", () => {
-      masterPage = 1;
-      renderMasterTable();
-    });
-    document.getElementById("prevPageBtn").addEventListener("click", () => {
-      if (masterPage > 1) {
-        masterPage--;
-        renderMasterTable();
-      }
-    });
-    document.getElementById("nextPageBtn").addEventListener("click", () => {
-      masterPage++;
-      renderMasterTable();
-    });
-
-    document.getElementById("exportCsvBtn").addEventListener("click", () => {
-      const cfg = getMasterDatasetConfig();
-      const header = cfg.columns.map((c) => `"${c.label}"`).join(",");
-      const lines = cfg.rows.map((r) =>
-        cfg.columns.map((c) => `"${String(r[c.key] ?? "").replace(/"/g, '""')}"`).join(",")
-      );
-      const csv = [header, ...lines].join("\n");
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `clinic-${masterDataset}-${TODAY}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
-      showToast(`Exported ${masterDataset} CSV`);
-    });
-
-    // 3-Step Patient ID Wizard
-    document.getElementById("wizNext1").addEventListener("click", () => {
-      const name = document.getElementById("wizName").value.trim();
-      const phone = document.getElementById("wizPhone").value.trim();
-      const age = document.getElementById("wizAge").value.trim();
-      if (!name || !phone || !age) {
-        showToast("Please fill in Name, Phone, and Age first.");
-        return;
-      }
-      setWizardStep(2);
-    });
-    document.getElementById("wizBack2").addEventListener("click", () => setWizardStep(1));
-    document.getElementById("wizNext2").addEventListener("click", () => setWizardStep(3));
-    document.getElementById("wizBack3").addEventListener("click", () => setWizardStep(2));
-
-    document.querySelectorAll(".step-dot").forEach((dot) => {
-      dot.addEventListener("click", () => {
-        const target = Number(dot.dataset.step);
-        if (target > 1 && !document.getElementById("wizName").value.trim()) {
-          showToast("Enter patient details in Step 1 first.");
+    if (paymentMethod === 'Cash') {
+      const rawTendered = Number($('cashTenderedInput').value);
+      if (rawTendered > 0) {
+        if (rawTendered + 0.001 < totals.total) {
+          showToast('Cash tendered is less than Total Due.', 'error');
           return;
         }
-        setWizardStep(target);
+        tendered = rawTendered;
+        change = Math.max(0, rawTendered - totals.total);
+      }
+    }
+
+    // Deduct stock
+    cart.forEach((item) => {
+      const prod = db.products.find((p) => p.id === item.productId);
+      if (prod) prod.stock -= item.qty;
+    });
+
+    const custId = $('posCustomerSelect').value;
+    const cust = db.customers.find((c) => c.id === custId);
+    const nowIso = new Date().toISOString();
+    if (cust) {
+      cust.orders += 1;
+      cust.totalSpent = Number((cust.totalSpent + totals.total).toFixed(2));
+      cust.lastVisit = nowIso;
+    }
+
+    const receiptNo = `INV-${db.nextInvoiceNum++}`;
+    const sale = {
+      id: uid('sale'),
+      receiptNo,
+      date: nowIso,
+      customerId: cust ? cust.id : '',
+      customerName: cust ? cust.name : 'Walk-in Customer',
+      paymentMethod,
+      items: cart.map((i) => ({ ...i })),
+      subtotal: Number(totals.subtotal.toFixed(2)),
+      discount: Number(totals.discount.toFixed(2)),
+      taxRate: totals.taxRate,
+      tax: Number(totals.tax.toFixed(2)),
+      total: Number(totals.total.toFixed(2)),
+      cogs: Number(totals.cogs.toFixed(2)),
+      profit: Number(totals.profit.toFixed(2)),
+      tendered: Number(tendered.toFixed(2)),
+      change: Number(change.toFixed(2)),
+      status: 'Completed'
+    };
+
+    db.sales.unshift(sale);
+    cart = [];
+    $('cartDiscountInput').value = 0;
+    $('cashTenderedInput').value = '';
+    persist();
+    renderPOS();
+    showToast(`Sale ${receiptNo} completed!`, 'success');
+    openReceiptModal(sale.id);
+  }
+
+  /* ---------------- CAMERA BARCODE SCANNER ---------------- */
+  async function openCameraScanner() {
+    openModal('scannerModal');
+    const quickBarcodes = db.products.slice(0, 4);
+    $('quickTestBarcodes').innerHTML =
+      `<span class="muted" style="font-size:11px;width:100%;">Quick test scan:</span>` +
+      quickBarcodes
+        .map(
+          (p) =>
+            `<button type="button" class="btn btn-sm btn-secondary" data-test-barcode="${escHtml(p.barcode)}">${escHtml(p.name.split(' ')[0])} (${escHtml(p.barcode.slice(-4))})</button>`
+        )
+        .join('');
+
+    const status = $('scannerStatus');
+    const video = $('scannerVideo');
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      status.textContent = 'Camera unavailable in this context. Use manual barcode or test scan buttons below.';
+      return;
+    }
+
+    try {
+      scannerStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' }
       });
-    });
+      video.srcObject = scannerStream;
+      await video.play();
 
-    document.getElementById("regenPatientIdBtn").addEventListener("click", () => {
-      state.nextPatientSeq += 1;
-      document.getElementById("wizPatientId").value = generateNextPatientId();
-    });
-
-    document.getElementById("wizColorPicker").addEventListener("click", (e) => {
-      const swatch = e.target.closest(".color-swatch");
-      if (!swatch) return;
-      document.querySelectorAll(".color-swatch").forEach((s) => s.classList.remove("active"));
-      swatch.classList.add("active");
-      wizardAvatarColor = swatch.dataset.color;
-      wizardPhotoDataUrl = "";
-      document.getElementById("wizPhotoUpload").value = "";
-    });
-
-    document.getElementById("wizPhotoUpload").addEventListener("change", (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        wizardPhotoDataUrl = String(reader.result || "");
-        if (wizardStep === 3) updateLiveIdCardPreview();
-        showToast("Patient photo attached to ID Card");
-      };
-      reader.readAsDataURL(file);
-    });
-
-    document.getElementById("printWizardIdBtn").addEventListener("click", () => {
-      updateLiveIdCardPreview();
-      document.getElementById("printModalTitle").textContent = "Print Patient ID Card";
-      document.getElementById("printPreviewContent").innerHTML =
-        `<div class="id-card-preview-wrap">${document.getElementById("liveIdCard").outerHTML}</div>`;
-      openModal("printModal");
-    });
-
-    document.getElementById("patientIdWizardForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const pid = document.getElementById("wizPatientId").value || generateNextPatientId();
-      const newPat = {
-        id: pid,
-        name: document.getElementById("wizName").value.trim(),
-        phone: document.getElementById("wizPhone").value.trim(),
-        age: Number(document.getElementById("wizAge").value) || 0,
-        gender: document.getElementById("wizGender").value,
-        blood: document.getElementById("wizBlood").value,
-        address: document.getElementById("wizAddress").value.trim() || state.clinic.address,
-        emergency: document.getElementById("wizEmergency").value.trim(),
-        allergies: document.getElementById("wizAllergies").value.trim() || "None",
-        avatarColor: wizardAvatarColor,
-        photo: wizardPhotoDataUrl
-      };
-      state.patients.unshift(newPat);
-      state.nextPatientSeq += 1;
-      saveState();
-
-      e.target.reset();
-      wizardPhotoDataUrl = "";
-      document.getElementById("wizPatientId").value = generateNextPatientId();
-      setWizardStep(1);
-      renderAll();
-      showToast(`Saved Patient ID ${pid}`);
-    });
-
-    // Clinic Profile & Pics of Clinic
-    document.getElementById("clinicProfileForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      state.clinic.id = document.getElementById("clinicIdInput").value.trim();
-      state.clinic.name = document.getElementById("clinicNameInput").value.trim();
-      state.clinic.phone = document.getElementById("clinicPhoneInput").value.trim();
-      state.clinic.hours = document.getElementById("clinicHoursInput").value.trim();
-      state.clinic.address = document.getElementById("clinicAddressInput").value.trim();
-      saveState();
-      renderAll();
-      showToast("Clinic ID & profile updated");
-    });
-
-    document.getElementById("addClinicPhotoInput").addEventListener("change", (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const cleanTitle = file.name.replace(/\.[^.]+$/, "").slice(0, 24) || "Clinic Photo";
-        state.clinic.photos.unshift({
-          id: `ph-${Date.now()}`,
-          title: cleanTitle,
-          caption: "Uploaded clinic photo",
-          src: String(reader.result || ""),
-          builtIn: false
+      if ('BarcodeDetector' in window) {
+        const detector = new window.BarcodeDetector({
+          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code']
         });
-        saveState();
-        renderAll();
-        showToast("Clinic photo added to gallery");
-      };
-      reader.readAsDataURL(file);
-      e.target.value = "";
+        status.textContent = 'Live scanner active — align barcode inside green box.';
+        scannerTimer = setInterval(async () => {
+          if (video.readyState < 2) return;
+          try {
+            const codes = await detector.detect(video);
+            if (codes.length && codes[0].rawValue) {
+              const found = handleBarcodeScanValue(codes[0].rawValue);
+              if (found) closeModal('scannerModal');
+            }
+          } catch {
+            // ignore transient frame error
+          }
+        }, 350);
+      } else {
+        status.textContent = 'Camera active, but browser lacks BarcodeDetector API. Type barcode below or use USB scanner.';
+      }
+    } catch {
+      status.textContent = 'Camera permission denied or no camera found. Enter barcode manually below.';
+    }
+  }
+
+  function stopCameraScanner() {
+    if (scannerTimer) {
+      clearInterval(scannerTimer);
+      scannerTimer = null;
+    }
+    if (scannerStream) {
+      scannerStream.getTracks().forEach((t) => t.stop());
+      scannerStream = null;
+    }
+    const video = $('scannerVideo');
+    if (video) video.srcObject = null;
+  }
+
+  /* ---------------- RECEIPT MODAL ---------------- */
+  function openReceiptModal(saleId) {
+    const sale = db.sales.find((s) => s.id === saleId);
+    if (!sale) return;
+    activeReceiptSaleId = saleId;
+    const s = db.settings;
+
+    const itemsRows = sale.items
+      .map(
+        (i) => `
+        <tr>
+          <td>${escHtml(i.name)}<br><span style="color:#6b7280;">${i.qty} x ${money(i.price)}</span></td>
+          <td style="vertical-align:top;">${money(i.qty * i.price)}</td>
+        </tr>`
+      )
+      .join('');
+
+    $('receiptPaper').innerHTML = `
+      <div class="receipt-center">
+        <div style="font-size:16px;font-weight:800;">${escHtml(s.shopName)}</div>
+        <div>${escHtml(s.address)}</div>
+        <div>Tel: ${escHtml(s.phone)}</div>
+      </div>
+      <hr class="receipt-divider" />
+      <div class="receipt-line"><span>Receipt:</span><strong>${escHtml(sale.receiptNo)}</strong></div>
+      <div class="receipt-line"><span>Date:</span><span>${new Date(sale.date).toLocaleString()}</span></div>
+      <div class="receipt-line"><span>Cashier:</span><span>${escHtml(s.cashierName || 'Staff')}</span></div>
+      <div class="receipt-line"><span>Customer:</span><span>${escHtml(sale.customerName)}</span></div>
+      <div class="receipt-line"><span>Status:</span><span>${escHtml(sale.status)}</span></div>
+      <hr class="receipt-divider" />
+      <table class="receipt-items-table">
+        <thead>
+          <tr><th>Item</th><th>Amount</th></tr>
+        </thead>
+        <tbody>${itemsRows}</tbody>
+      </table>
+      <hr class="receipt-divider" />
+      <div class="receipt-line"><span>Subtotal</span><span>${money(sale.subtotal)}</span></div>
+      ${sale.discount > 0 ? `<div class="receipt-line"><span>Discount</span><span>-${money(sale.discount)}</span></div>` : ''}
+      <div class="receipt-line"><span>Tax (${sale.taxRate}%)</span><span>${money(sale.tax)}</span></div>
+      <div class="receipt-line" style="font-size:14px;font-weight:800;margin-top:4px;"><span>TOTAL</span><span>${money(sale.total)}</span></div>
+      <hr class="receipt-divider" />
+      <div class="receipt-line"><span>Payment Method</span><span>${escHtml(sale.paymentMethod)}</span></div>
+      <div class="receipt-line"><span>Paid / Tendered</span><span>${money(sale.tendered)}</span></div>
+      ${sale.paymentMethod === 'Cash' ? `<div class="receipt-line"><span>Change</span><span>${money(sale.change)}</span></div>` : ''}
+      <hr class="receipt-divider" />
+      <div class="receipt-center" style="margin-top:8px;">
+        <div>${escHtml(s.receiptFooter)}</div>
+        <div style="margin-top:8px;font-size:10px;">*** ${escHtml(sale.receiptNo)} ***</div>
+      </div>
+    `;
+    openModal('receiptModal');
+  }
+
+  function printActiveReceipt() {
+    const modal = $('receiptModal');
+    modal.classList.add('printing-active');
+    document.body.classList.remove('print-report-mode');
+    window.print();
+    setTimeout(() => modal.classList.remove('printing-active'), 300);
+  }
+
+  /* ---------------- PRODUCTS & STOCK ---------------- */
+  function renderProductsTable() {
+    const cats = ['All Categories', ...new Set(db.products.map((p) => p.category).filter(Boolean))];
+    const catSelect = $('productCategoryFilter');
+    const prevCat = catSelect.value || 'All Categories';
+    catSelect.innerHTML = cats.map((c) => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+    if (cats.includes(prevCat)) catSelect.value = prevCat;
+
+    const q = $('productSearchInput').value.trim().toLowerCase();
+    const catFilter = catSelect.value;
+    const stockFilter = $('productStockFilter').value;
+
+    let rows = db.products.filter((p) => {
+      const textOk =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.barcode.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q);
+      const catOk = catFilter === 'All Categories' || p.category === catFilter;
+      let stockOk = true;
+      if (stockFilter === 'in') stockOk = p.stock > p.minStock;
+      if (stockFilter === 'low') stockOk = p.stock > 0 && p.stock <= p.minStock;
+      if (stockFilter === 'out') stockOk = p.stock <= 0;
+      return textOk && catOk && stockOk;
     });
 
-    // Modal Close & Print
-    document.querySelectorAll(".modal-close").forEach((btn) => {
-      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    rows.sort((a, b) => {
+      const k = productSort.key;
+      const av = a[k];
+      const bv = b[k];
+      if (typeof av === 'number' && typeof bv === 'number') {
+        return (av - bv) * productSort.dir;
+      }
+      return String(av).localeCompare(String(bv)) * productSort.dir;
     });
-    document.querySelectorAll(".modal").forEach((modal) => {
-      modal.addEventListener("click", (e) => {
-        if (e.target === modal) modal.classList.add("hidden");
-      });
-    });
-    document.getElementById("triggerBrowserPrintBtn").addEventListener("click", () => window.print());
 
-    // Reset Demo Data
-    document.getElementById("resetDemoBtn").addEventListener("click", () => {
-      state = createSeedState();
-      saveState();
-      renderAll();
-      showToast("Demo clinic data restored");
+    const tbody = $('productsTableBody');
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No products match your filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map((p) => {
+        const profitPerUnit = p.price - p.cost;
+        const marginPct = p.price > 0 ? (profitPerUnit / p.price) * 100 : 0;
+        const statusBadge =
+          p.stock <= 0
+            ? `<span class="badge badge-danger">Out of Stock</span>`
+            : p.stock <= p.minStock
+              ? `<span class="badge badge-warning">Low Stock</span>`
+              : `<span class="badge badge-success">In Stock</span>`;
+
+        return `
+          <tr>
+            <td><strong>${escHtml(p.name)}</strong></td>
+            <td>
+              <div style="font-family:monospace;font-size:12px;">${escHtml(p.barcode)}</div>
+              <div class="muted" style="font-size:11px;">SKU: ${escHtml(p.sku)}</div>
+            </td>
+            <td><span class="badge badge-neutral">${escHtml(p.category)}</span></td>
+            <td class="num">${money(p.cost)}</td>
+            <td class="num"><strong>${money(p.price)}</strong></td>
+            <td class="num ${profitPerUnit >= 0 ? 'text-success' : 'text-danger'}">${money(profitPerUnit)} (${marginPct.toFixed(0)}%)</td>
+            <td class="num"><strong>${p.stock}</strong> ${escHtml(p.unit)}</td>
+            <td>${statusBadge}</td>
+            <td class="table-actions">
+              <button type="button" class="btn btn-sm btn-secondary" data-restock="${escHtml(p.id)}">± Stock</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-edit-prod="${escHtml(p.id)}">Edit</button>
+              <button type="button" class="btn btn-sm btn-ghost text-danger" data-del-prod="${escHtml(p.id)}">Delete</button>
+            </td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function openProductModal(productId = null) {
+    const cats = [...new Set(db.products.map((p) => p.category).filter(Boolean))];
+    $('categorySuggestions').innerHTML = cats.map((c) => `<option value="${escHtml(c)}">`).join('');
+
+    if (productId) {
+      const p = db.products.find((x) => x.id === productId);
+      if (!p) return;
+      $('productModalTitle').textContent = 'Edit Product';
+      $('prodId').value = p.id;
+      $('prodName').value = p.name;
+      $('prodBarcode').value = p.barcode;
+      $('prodSku').value = p.sku;
+      $('prodCategory').value = p.category;
+      $('prodUnit').value = p.unit || 'pcs';
+      $('prodCost').value = p.cost;
+      $('prodPrice').value = p.price;
+      $('prodStock').value = p.stock;
+      $('prodMinStock').value = p.minStock;
+    } else {
+      $('productModalTitle').textContent = 'Add Product';
+      $('productForm').reset();
+      $('prodId').value = '';
+      $('prodBarcode').value = generateEan13();
+      $('prodSku').value = `SKU-${Math.floor(100 + Math.random() * 900)}`;
+      $('prodUnit').value = 'pcs';
+      $('prodMinStock').value = 5;
+    }
+    updateProductBarcodePreview();
+    openModal('productModal');
+  }
+
+  function updateProductBarcodePreview() {
+    const code = $('prodBarcode').value.trim();
+    $('prodBarcodePreview').innerHTML = code ? renderBarcodeSvg(code) : '';
+  }
+
+  function saveProductForm(e) {
+    e.preventDefault();
+    const id = $('prodId').value;
+    const item = {
+      id: id || uid('prod'),
+      name: $('prodName').value.trim(),
+      barcode: $('prodBarcode').value.trim(),
+      sku: $('prodSku').value.trim(),
+      category: $('prodCategory').value.trim(),
+      unit: $('prodUnit').value.trim() || 'pcs',
+      cost: Number($('prodCost').value) || 0,
+      price: Number($('prodPrice').value) || 0,
+      stock: Math.max(0, parseInt($('prodStock').value, 10) || 0),
+      minStock: Math.max(0, parseInt($('prodMinStock').value, 10) || 0)
+    };
+
+    if (id) {
+      const idx = db.products.findIndex((p) => p.id === id);
+      if (idx >= 0) db.products[idx] = item;
+      showToast('Product updated.', 'success');
+    } else {
+      db.products.unshift(item);
+      showToast('Product added.', 'success');
+    }
+    persist();
+    closeModal('productModal');
+    renderCurrentView();
+  }
+
+  function openRestockModal(productId) {
+    const p = db.products.find((x) => x.id === productId);
+    if (!p) return;
+    $('restockProdId').value = p.id;
+    $('restockProdName').textContent = p.name;
+    $('restockCurrentQty').textContent = `${p.stock} ${p.unit}`;
+    $('restockDelta').value = 10;
+    openModal('restockModal');
+  }
+
+  function saveRestockForm(e) {
+    e.preventDefault();
+    const id = $('restockProdId').value;
+    const delta = parseInt($('restockDelta').value, 10) || 0;
+    const p = db.products.find((x) => x.id === id);
+    if (!p) return;
+    p.stock = Math.max(0, p.stock + delta);
+    persist();
+    closeModal('restockModal');
+    showToast(`Stock updated for ${p.name} (${p.stock} ${p.unit}).`, 'success');
+    renderCurrentView();
+  }
+
+  /* ---------------- CUSTOMERS ---------------- */
+  function renderCustomersTable() {
+    const q = $('customerSearchInput').value.trim().toLowerCase();
+    const rows = db.customers.filter(
+      (c) =>
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        (c.phone || '').toLowerCase().includes(q) ||
+        (c.email || '').toLowerCase().includes(q)
+    );
+
+    const tbody = $('customersTableBody');
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No customers found.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map(
+        (c) => `
+        <tr>
+          <td>
+            <strong>${escHtml(c.name)}</strong>
+            ${c.notes ? `<div class="muted" style="font-size:11px;">${escHtml(c.notes)}</div>` : ''}
+          </td>
+          <td>${escHtml(c.phone)}</td>
+          <td>${escHtml(c.email || '—')}</td>
+          <td class="num">${c.orders}</td>
+          <td class="num"><strong>${money(c.totalSpent)}</strong></td>
+          <td class="muted">${formatDateTime(c.lastVisit)}</td>
+          <td class="table-actions">
+            <button type="button" class="btn btn-sm btn-secondary" data-edit-cust="${escHtml(c.id)}">Edit</button>
+            <button type="button" class="btn btn-sm btn-ghost text-danger" data-del-cust="${escHtml(c.id)}">Delete</button>
+          </td>
+        </tr>`
+      )
+      .join('');
+  }
+
+  function openCustomerModal(customerId = null) {
+    if (customerId) {
+      const c = db.customers.find((x) => x.id === customerId);
+      if (!c) return;
+      $('customerModalTitle').textContent = 'Edit Customer';
+      $('custId').value = c.id;
+      $('custName').value = c.name;
+      $('custPhone').value = c.phone;
+      $('custEmail').value = c.email || '';
+      $('custNotes').value = c.notes || '';
+    } else {
+      $('customerModalTitle').textContent = 'Add Customer';
+      $('customerForm').reset();
+      $('custId').value = '';
+    }
+    openModal('customerModal');
+  }
+
+  function saveCustomerForm(e) {
+    e.preventDefault();
+    const id = $('custId').value;
+    const existing = id ? db.customers.find((c) => c.id === id) : null;
+    const customer = {
+      id: id || uid('cust'),
+      name: $('custName').value.trim(),
+      phone: $('custPhone').value.trim(),
+      email: $('custEmail').value.trim(),
+      notes: $('custNotes').value.trim(),
+      orders: existing ? existing.orders : 0,
+      totalSpent: existing ? existing.totalSpent : 0,
+      lastVisit: existing ? existing.lastVisit : null
+    };
+
+    if (existing) {
+      const idx = db.customers.findIndex((c) => c.id === id);
+      db.customers[idx] = customer;
+      showToast('Customer updated.', 'success');
+    } else {
+      db.customers.unshift(customer);
+      showToast('Customer added.', 'success');
+    }
+
+    persist();
+    closeModal('customerModal');
+    renderCurrentView();
+    if (currentView === 'pos') {
+      $('posCustomerSelect').value = customer.id;
+    }
+  }
+
+  /* ---------------- SALES & RECEIPTS TABLE ---------------- */
+  function getFilteredSales() {
+    const q = $('salesSearchInput').value.trim().toLowerCase();
+    const dateVal = $('salesDateFilter').value;
+    const methodVal = $('salesMethodFilter').value;
+
+    return db.sales.filter((s) => {
+      const qOk =
+        !q ||
+        s.receiptNo.toLowerCase().includes(q) ||
+        s.customerName.toLowerCase().includes(q) ||
+        s.items.some((i) => i.name.toLowerCase().includes(q));
+      const dateOk = !dateVal || localDateKey(s.date) === dateVal;
+      const methodOk = methodVal === 'all' || s.paymentMethod === methodVal;
+      return qOk && dateOk && methodOk;
     });
   }
 
-  // ==================== INIT ====================
+  function renderSalesTable() {
+    const rows = getFilteredSales();
+    const tbody = $('salesTableBody');
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No sales match your search filters.</td></tr>`;
+      return;
+    }
 
-  bindEvents();
-  document.getElementById("wizPatientId").value = generateNextPatientId();
-  renderAll();
+    tbody.innerHTML = rows
+      .map((s) => {
+        const qtySum = s.items.reduce((a, i) => a + i.qty, 0);
+        const refunded = s.status === 'Refunded';
+        const profitClass = refunded ? 'muted' : s.profit >= 0 ? 'text-success' : 'text-danger';
+        return `
+          <tr>
+            <td><strong>${escHtml(s.receiptNo)}</strong></td>
+            <td class="muted">${formatDateTime(s.date)}</td>
+            <td>${escHtml(s.customerName)}</td>
+            <td>${qtySum} (${escHtml(s.items.map((i) => i.name).slice(0, 2).join(', '))}${s.items.length > 2 ? '…' : ''})</td>
+            <td><span class="badge badge-neutral">${escHtml(s.paymentMethod)}</span></td>
+            <td class="num"><strong>${money(s.total)}</strong></td>
+            <td class="num ${profitClass}">${refunded ? money(0) : money(s.profit)}</td>
+            <td><span class="badge ${refunded ? 'badge-danger' : 'badge-success'}">${escHtml(s.status)}</span></td>
+            <td class="table-actions">
+              <button type="button" class="btn btn-sm btn-secondary" data-view-receipt="${escHtml(s.id)}">Receipt</button>
+              ${!refunded ? `<button type="button" class="btn btn-sm btn-ghost text-danger" data-refund-sale="${escHtml(s.id)}">Refund</button>` : ''}
+            </td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function refundSale(saleId) {
+    const sale = db.sales.find((s) => s.id === saleId);
+    if (!sale || sale.status === 'Refunded') return;
+    if (!confirm(`Refund ${sale.receiptNo} (${money(sale.total)}) and restore item stock?`)) return;
+
+    sale.status = 'Refunded';
+    sale.items.forEach((item) => {
+      const prod = db.products.find((p) => p.id === item.productId);
+      if (prod) prod.stock += item.qty;
+    });
+
+    if (sale.customerId) {
+      const cust = db.customers.find((c) => c.id === sale.customerId);
+      if (cust) {
+        cust.totalSpent = Math.max(0, Number((cust.totalSpent - sale.total).toFixed(2)));
+      }
+    }
+
+    persist();
+    showToast(`Sale ${sale.receiptNo} refunded and stock restored.`, 'warning');
+    renderCurrentView();
+  }
+
+  /* ---------------- DAILY REPORT & PROFIT / LOSS ---------------- */
+  function getReportScope() {
+    const period = $('reportPeriodSelect').value;
+    const selectedDate = $('reportDateInput').value || localDateKey();
+    const refDate = new Date(selectedDate + 'T12:00:00');
+
+    const matchDate = (dateKey) => {
+      if (period === 'all') return true;
+      if (period === 'day') return dateKey === selectedDate;
+      if (period === 'week') {
+        const d = new Date(dateKey + 'T12:00:00');
+        const diffDays = (refDate - d) / (1000 * 60 * 60 * 24);
+        return diffDays >= 0 && diffDays < 7;
+      }
+      if (period === 'month') {
+        return dateKey.slice(0, 7) === selectedDate.slice(0, 7);
+      }
+      return true;
+    };
+
+    const labelMap = {
+      day: `Day: ${selectedDate}`,
+      week: `7 Days ending ${selectedDate}`,
+      month: `Month: ${selectedDate.slice(0, 7)}`,
+      all: 'All Time'
+    };
+
+    return {
+      label: labelMap[period],
+      sales: db.sales.filter((s) => matchDate(localDateKey(s.date))),
+      expenses: db.expenses.filter((e) => matchDate(e.date))
+    };
+  }
+
+  function renderReports() {
+    if (!$('reportDateInput').value) {
+      $('reportDateInput').value = localDateKey();
+    }
+
+    const { label, sales, expenses } = getReportScope();
+    $('pnlPeriodBadge').textContent = label;
+
+    const completed = sales.filter((s) => s.status === 'Completed');
+    const refunded = sales.filter((s) => s.status === 'Refunded');
+
+    const grossSales = completed.reduce((a, s) => a + s.subtotal, 0);
+    const discounts = completed.reduce((a, s) => a + s.discount, 0);
+    const taxCollected = completed.reduce((a, s) => a + s.tax, 0);
+    const netSalesExTax = grossSales - discounts;
+    const totalCollected = completed.reduce((a, s) => a + s.total, 0);
+    const refundTotal = refunded.reduce((a, s) => a + s.total, 0);
+    const cogs = completed.reduce((a, s) => a + s.cogs, 0);
+    const grossProfit = netSalesExTax - cogs;
+    const totalExpenses = expenses.reduce((a, e) => a + e.amount, 0);
+    const netProfitLoss = grossProfit - totalExpenses;
+    const marginPct = netSalesExTax > 0 ? (netProfitLoss / netSalesExTax) * 100 : 0;
+    const isProfit = netProfitLoss >= 0;
+
+    $('reportKpis').innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Net Revenue (incl. Tax)</div>
+        <div class="kpi-value num">${money(totalCollected)}</div>
+        <div class="kpi-sub">${completed.length} orders • ${refunded.length} refunds (${money(refundTotal)})</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Cost of Goods Sold (COGS)</div>
+        <div class="kpi-value num">${money(cogs)}</div>
+        <div class="kpi-sub">Product buy cost for sold items</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Operating Expenses</div>
+        <div class="kpi-value num text-warning">${money(totalExpenses)}</div>
+        <div class="kpi-sub">${expenses.length} expense entries</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Net ${isProfit ? 'Profit' : 'Loss'}</div>
+        <div class="kpi-value num ${isProfit ? 'text-success' : 'text-danger'}">${money(netProfitLoss)}</div>
+        <div class="kpi-sub">Net Margin: ${marginPct.toFixed(1)}%</div>
+      </div>
+    `;
+
+    $('pnlStatementBody').innerHTML = `
+      <div class="pnl-row"><span>Gross Sales (before discount &amp; tax)</span><span class="num">${money(grossSales)}</span></div>
+      <div class="pnl-row"><span>Discounts Given</span><span class="num text-danger">−${money(discounts)}</span></div>
+      <div class="pnl-row"><span>Net Sales (excl. tax)</span><span class="num"><strong>${money(netSalesExTax)}</strong></span></div>
+      <div class="pnl-row"><span>Sales Tax Collected</span><span class="num">${money(taxCollected)}</span></div>
+      <div class="pnl-row"><span>Cost of Goods Sold (COGS)</span><span class="num text-danger">−${money(cogs)}</span></div>
+      <div class="pnl-row"><span>Gross Profit</span><span class="num"><strong>${money(grossProfit)}</strong></span></div>
+      <div class="pnl-row"><span>Shop Operating Expenses</span><span class="num text-danger">−${money(totalExpenses)}</span></div>
+      <div class="pnl-row highlight">
+        <span>Net ${isProfit ? 'Profit' : 'Loss'}</span>
+        <span class="num ${isProfit ? 'text-success' : 'text-danger'}">${money(netProfitLoss)}</span>
+      </div>
+    `;
+
+    const byMethod = { Cash: 0, Card: 0, Mobile: 0 };
+    completed.forEach((s) => {
+      byMethod[s.paymentMethod] = (byMethod[s.paymentMethod] || 0) + s.total;
+    });
+
+    $('paymentBreakdownBody').innerHTML = `
+      <div class="pnl-row"><span>Cash Payments</span><span class="num"><strong>${money(byMethod.Cash)}</strong></span></div>
+      <div class="pnl-row"><span>Card Payments</span><span class="num"><strong>${money(byMethod.Card)}</strong></span></div>
+      <div class="pnl-row"><span>Mobile Pay</span><span class="num"><strong>${money(byMethod.Mobile)}</strong></span></div>
+      <div class="pnl-row"><span>Refunded / Voided Volume</span><span class="num text-danger">${money(refundTotal)}</span></div>
+      <div class="pnl-row highlight"><span>Total Cash &amp; Digital Inflow</span><span class="num">${money(totalCollected)}</span></div>
+    `;
+
+    // Top Products
+    const prodAgg = {};
+    completed.forEach((s) => {
+      s.items.forEach((item) => {
+        if (!prodAgg[item.name]) prodAgg[item.name] = { qty: 0, rev: 0, profit: 0 };
+        prodAgg[item.name].qty += item.qty;
+        prodAgg[item.name].rev += item.qty * item.price;
+        prodAgg[item.name].profit += item.qty * (item.price - item.cost);
+      });
+    });
+    const topRows = Object.entries(prodAgg).sort((a, b) => b[1].rev - a[1].rev).slice(0, 6);
+    $('topProductsBody').innerHTML = topRows.length
+      ? topRows
+          .map(
+            ([name, d]) => `
+            <tr>
+              <td><strong>${escHtml(name)}</strong></td>
+              <td class="num">${d.qty}</td>
+              <td class="num">${money(d.rev)}</td>
+              <td class="num text-success">${money(d.profit)}</td>
+            </tr>`
+          )
+          .join('')
+      : `<tr><td colspan="4" class="empty-state">No product sales in this period.</td></tr>`;
+
+    // Expenses Table
+    $('expensesTableBody').innerHTML = expenses.length
+      ? expenses
+          .map(
+            (ex) => `
+            <tr>
+              <td class="muted">${escHtml(ex.date)}</td>
+              <td><span class="badge badge-neutral">${escHtml(ex.category)}</span></td>
+              <td>${escHtml(ex.description)}</td>
+              <td class="num text-danger"><strong>${money(ex.amount)}</strong></td>
+              <td class="table-actions no-print">
+                <button type="button" class="btn btn-sm btn-ghost text-danger" data-del-exp="${escHtml(ex.id)}">Delete</button>
+              </td>
+            </tr>`
+          )
+          .join('')
+      : `<tr><td colspan="5" class="empty-state">No expenses logged in this period.</td></tr>`;
+  }
+
+  function saveExpenseForm(e) {
+    e.preventDefault();
+    const exp = {
+      id: uid('exp'),
+      date: $('expDate').value || localDateKey(),
+      category: $('expCategory').value,
+      description: $('expDesc').value.trim(),
+      amount: Number($('expAmount').value) || 0
+    };
+    db.expenses.unshift(exp);
+    persist();
+    closeModal('expenseModal');
+    showToast('Expense recorded.', 'success');
+    renderReports();
+  }
+
+  /* ---------------- SETTINGS & BACKUPS ---------------- */
+  function renderSettings() {
+    const s = db.settings;
+    $('settingShopName').value = s.shopName || '';
+    $('settingShopAddress').value = s.address || '';
+    $('settingShopPhone').value = s.phone || '';
+    $('settingCurrency').value = s.currency || '$';
+    $('settingTaxRate').value = s.taxRate ?? 8;
+    $('settingCashierName').value = s.cashierName || '';
+    $('settingReceiptFooter').value = s.receiptFooter || '';
+  }
+
+  function saveSettingsForm(e) {
+    e.preventDefault();
+    db.settings = {
+      shopName: $('settingShopName').value.trim() || 'Nova Mart Retail',
+      address: $('settingShopAddress').value.trim(),
+      phone: $('settingShopPhone').value.trim(),
+      currency: $('settingCurrency').value.trim() || '$',
+      taxRate: Math.max(0, Number($('settingTaxRate').value) || 0),
+      cashierName: $('settingCashierName').value.trim() || 'Cashier',
+      receiptFooter: $('settingReceiptFooter').value.trim()
+    };
+    persist();
+    syncBrandHeader();
+    showToast('Shop settings saved.', 'success');
+  }
+
+  /* ---------------- MODAL HELPERS ---------------- */
+  function openModal(id) {
+    $(id).classList.remove('hidden');
+  }
+
+  function closeModal(id) {
+    $(id).classList.add('hidden');
+    if (id === 'scannerModal') stopCameraScanner();
+  }
+
+  /* ---------------- EVENT WIRING ---------------- */
+  function bindEvents() {
+    // Navigation
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+    document.querySelectorAll('[data-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => switchView(btn.dataset.jump));
+    });
+
+    // Mobile drawer
+    $('menuToggle').addEventListener('click', () => {
+      $('sidebar').classList.toggle('open');
+      $('sidebarBackdrop').classList.toggle('open');
+    });
+    $('sidebarBackdrop').addEventListener('click', () => {
+      $('sidebar').classList.remove('open');
+      $('sidebarBackdrop').classList.remove('open');
+    });
+
+    // Global Search
+    $('globalSearchInput').addEventListener('input', handleGlobalSearch);
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.global-search')) {
+        $('globalSearchResults').classList.add('hidden');
+      }
+    });
+    $('globalSearchResults').addEventListener('click', (e) => {
+      const item = e.target.closest('[data-search-type]');
+      if (!item) return;
+      $('globalSearchResults').classList.add('hidden');
+      $('globalSearchInput').value = '';
+      const { searchType, id } = item.dataset;
+      if (searchType === 'product') {
+        switchView('pos');
+        addProductToCart(id);
+      } else if (searchType === 'customer') {
+        switchView('customers');
+        openCustomerModal(id);
+      } else if (searchType === 'sale') {
+        openReceiptModal(id);
+      }
+    });
+
+    // POS Barcode & Search
+    const posInput = $('posBarcodeInput');
+    posInput.addEventListener('input', () => {
+      posSearchQuery = posInput.value;
+      renderPosProducts();
+    });
+    posInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const val = posInput.value.trim();
+        if (!val) return;
+        const exact = db.products.find(
+          (p) => p.barcode.toLowerCase() === val.toLowerCase() || p.sku.toLowerCase() === val.toLowerCase()
+        );
+        if (exact) {
+          handleBarcodeScanValue(val);
+        } else {
+          // If only 1 product matches search text, add it on Enter
+          const matches = db.products.filter((p) => p.name.toLowerCase().includes(val.toLowerCase()));
+          if (matches.length === 1) {
+            addProductToCart(matches[0].id);
+            posInput.value = '';
+            posSearchQuery = '';
+            renderPosProducts();
+          } else {
+            showToast(`No exact barcode match for "${val}".`, 'warning');
+          }
+        }
+      }
+    });
+
+    $('posCategoryPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pos-cat]');
+      if (!btn) return;
+      posCategory = btn.dataset.posCat;
+      renderPosCategories();
+      renderPosProducts();
+    });
+
+    $('posProductsGrid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-add-cart]');
+      if (!card) return;
+      addProductToCart(card.dataset.addCart);
+    });
+
+    $('cartItemsContainer').addEventListener('click', (e) => {
+      const dec = e.target.closest('[data-cart-dec]');
+      const inc = e.target.closest('[data-cart-inc]');
+      const rem = e.target.closest('[data-cart-rem]');
+      if (dec) {
+        const item = cart.find((c) => c.productId === dec.dataset.cartDec);
+        if (item) {
+          item.qty -= 1;
+          if (item.qty <= 0) cart = cart.filter((c) => c.productId !== item.productId);
+          renderCart();
+        }
+      } else if (inc) {
+        addProductToCart(inc.dataset.cartInc);
+      } else if (rem) {
+        cart = cart.filter((c) => c.productId !== rem.dataset.cartRem);
+        renderCart();
+      }
+    });
+
+    $('clearCartBtn').addEventListener('click', () => {
+      cart = [];
+      $('cartDiscountInput').value = 0;
+      $('cashTenderedInput').value = '';
+      renderCart();
+    });
+
+    $('cartDiscountInput').addEventListener('input', renderCart);
+    $('cashTenderedInput').addEventListener('input', renderCart);
+
+    $('posPayMethods').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-method]');
+      if (!btn) return;
+      paymentMethod = btn.dataset.method;
+      document.querySelectorAll('.pay-method-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      renderCart();
+    });
+
+    $('quickAddCustomerBtn').addEventListener('click', () => openCustomerModal());
+    $('completeSaleBtn').addEventListener('click', completeSale);
+
+    // Camera Scanner
+    $('openCameraScannerBtn').addEventListener('click', openCameraScanner);
+    $('manualScanSubmitBtn').addEventListener('click', () => {
+      if (handleBarcodeScanValue($('manualScanInput').value)) {
+        $('manualScanInput').value = '';
+        closeModal('scannerModal');
+      }
+    });
+    $('manualScanInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        $('manualScanSubmitBtn').click();
+      }
+    });
+    $('quickTestBarcodes').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-test-barcode]');
+      if (!btn) return;
+      if (handleBarcodeScanValue(btn.dataset.testBarcode)) {
+        closeModal('scannerModal');
+      }
+    });
+
+    // Products View
+    $('addProductBtn').addEventListener('click', () => openProductModal());
+    $('genBarcodeBtn').addEventListener('click', () => {
+      $('prodBarcode').value = generateEan13();
+      updateProductBarcodePreview();
+    });
+    $('prodBarcode').addEventListener('input', updateProductBarcodePreview);
+    $('productForm').addEventListener('submit', saveProductForm);
+    $('restockForm').addEventListener('submit', saveRestockForm);
+    $('productSearchInput').addEventListener('input', renderProductsTable);
+    $('productCategoryFilter').addEventListener('change', renderProductsTable);
+    $('productStockFilter').addEventListener('change', renderProductsTable);
+
+    document.querySelectorAll('#view-products th.sortable').forEach((th) => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (productSort.key === key) {
+          productSort.dir *= -1;
+        } else {
+          productSort.key = key;
+          productSort.dir = 1;
+        }
+        renderProductsTable();
+      });
+    });
+
+    $('exportProductsCsvBtn').addEventListener('click', () => {
+      downloadCsv(
+        `products_${localDateKey()}.csv`,
+        ['Name', 'Barcode', 'SKU', 'Category', 'Cost', 'Price', 'Stock', 'MinStock', 'Unit'],
+        db.products.map((p) => [p.name, p.barcode, p.sku, p.category, p.cost, p.price, p.stock, p.minStock, p.unit])
+      );
+      showToast('Products CSV exported.', 'success');
+    });
+
+    // Customers View
+    $('addCustomerBtn').addEventListener('click', () => openCustomerModal());
+    $('customerForm').addEventListener('submit', saveCustomerForm);
+    $('customerSearchInput').addEventListener('input', renderCustomersTable);
+
+    // Sales View
+    $('salesSearchInput').addEventListener('input', renderSalesTable);
+    $('salesDateFilter').addEventListener('change', renderSalesTable);
+    $('salesMethodFilter').addEventListener('change', renderSalesTable);
+    $('clearSalesFiltersBtn').addEventListener('click', () => {
+      $('salesSearchInput').value = '';
+      $('salesDateFilter').value = '';
+      $('salesMethodFilter').value = 'all';
+      renderSalesTable();
+    });
+    $('exportSalesCsvBtn').addEventListener('click', () => {
+      const rows = getFilteredSales();
+      downloadCsv(
+        `sales_${localDateKey()}.csv`,
+        ['ReceiptNo', 'Date', 'Customer', 'Method', 'Subtotal', 'Discount', 'Tax', 'Total', 'COGS', 'Profit', 'Status'],
+        rows.map((s) => [
+          s.receiptNo,
+          s.date,
+          s.customerName,
+          s.paymentMethod,
+          s.subtotal,
+          s.discount,
+          s.tax,
+          s.total,
+          s.cogs,
+          s.profit,
+          s.status
+        ])
+      );
+      showToast('Sales CSV exported.', 'success');
+    });
+
+    // Reports View
+    $('reportPeriodSelect').addEventListener('change', renderReports);
+    $('reportDateInput').addEventListener('change', renderReports);
+    $('addExpenseBtn').addEventListener('click', () => {
+      $('expenseForm').reset();
+      $('expDate').value = $('reportDateInput').value || localDateKey();
+      openModal('expenseModal');
+    });
+    $('expenseForm').addEventListener('submit', saveExpenseForm);
+    $('printReportBtn').addEventListener('click', () => {
+      document.body.classList.add('print-report-mode');
+      window.print();
+      setTimeout(() => document.body.classList.remove('print-report-mode'), 300);
+    });
+
+    // Settings & Backup
+    $('settingsForm').addEventListener('submit', saveSettingsForm);
+    $('exportBackupBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `novapos_backup_${localDateKey()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSON backup downloaded.', 'success');
+    });
+    $('importBackupInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed.products || !parsed.sales || !parsed.settings) {
+            throw new Error('Invalid backup structure');
+          }
+          db = parsed;
+          persist();
+          renderCurrentView();
+          showToast('Backup restored successfully.', 'success');
+        } catch {
+          showToast('Invalid JSON backup file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+    $('resetDemoBtn').addEventListener('click', () => {
+      if (!confirm('Reset all data back to the initial sample retail dataset?')) return;
+      db = resetDB();
+      cart = [];
+      renderCurrentView();
+      showToast('Sample retail data restored.', 'success');
+    });
+
+    // Print Receipt
+    $('printReceiptBtn').addEventListener('click', printActiveReceipt);
+
+    // Delegated Table & Widget Actions
+    document.addEventListener('click', (e) => {
+      const restockBtn = e.target.closest('[data-restock]');
+      if (restockBtn) return openRestockModal(restockBtn.dataset.restock);
+
+      const editProdBtn = e.target.closest('[data-edit-prod]');
+      if (editProdBtn) return openProductModal(editProdBtn.dataset.editProd);
+
+      const delProdBtn = e.target.closest('[data-del-prod]');
+      if (delProdBtn) {
+        const p = db.products.find((x) => x.id === delProdBtn.dataset.delProd);
+        if (p && confirm(`Delete product "${p.name}"?`)) {
+          db.products = db.products.filter((x) => x.id !== p.id);
+          persist();
+          showToast('Product deleted.', 'warning');
+          renderCurrentView();
+        }
+        return;
+      }
+
+      const editCustBtn = e.target.closest('[data-edit-cust]');
+      if (editCustBtn) return openCustomerModal(editCustBtn.dataset.editCust);
+
+      const delCustBtn = e.target.closest('[data-del-cust]');
+      if (delCustBtn) {
+        const c = db.customers.find((x) => x.id === delCustBtn.dataset.delCust);
+        if (c && confirm(`Delete customer "${c.name}"?`)) {
+          db.customers = db.customers.filter((x) => x.id !== c.id);
+          persist();
+          showToast('Customer deleted.', 'warning');
+          renderCurrentView();
+        }
+        return;
+      }
+
+      const viewRecBtn = e.target.closest('[data-view-receipt]');
+      if (viewRecBtn) return openReceiptModal(viewRecBtn.dataset.viewReceipt);
+
+      const refundBtn = e.target.closest('[data-refund-sale]');
+      if (refundBtn) return refundSale(refundBtn.dataset.refundSale);
+
+      const delExpBtn = e.target.closest('[data-del-exp]');
+      if (delExpBtn) {
+        db.expenses = db.expenses.filter((x) => x.id !== delExpBtn.dataset.delExp);
+        persist();
+        showToast('Expense removed.', 'warning');
+        renderReports();
+        return;
+      }
+
+      const closeBtn = e.target.closest('.close-modal');
+      if (closeBtn) return closeModal(closeBtn.dataset.close);
+    });
+
+    // Close modals when clicking backdrop
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeModal(backdrop.id);
+      });
+    });
+  }
+
+  function startClock() {
+    const update = () => {
+      $('clockDisplay').textContent = new Date().toLocaleTimeString(undefined, {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    };
+    update();
+    setInterval(update, 30000);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    bindEvents();
+    startClock();
+    renderCurrentView();
+  });
 })();

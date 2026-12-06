@@ -1,4 +1,4 @@
-# clinicms
+# Retail Shop System
 
 Built by **Munazza khan** with CodeFaiz Studio.
 
