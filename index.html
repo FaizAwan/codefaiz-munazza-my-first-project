@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CarePulse Clinic — Clinic Management System</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span id="sidebarClinicName" class="brand-title">CarePulse Clinic</span>
+          <span id="sidebarClinicId" class="brand-subtitle">ID: CLN-2026-884</span>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="appointments">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+          <span>Appointments &amp; Tokens</span>
+          <span id="navTokenBadge" class="nav-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="patients">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Patients &amp; History</span>
+        </button>
+        <button class="nav-item" data-view="billing">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
+          <span>Billing &amp; Invoices</span>
+        </button>
+        <button class="nav-item" data-view="datatable">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          <span>Data Table</span>
+        </button>
+        <button class="nav-item" data-view="createid">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 16c.8-1.6 2.1-2.3 3.5-2.3s2.7.7 3.5 2.3M15 9h3M15 13h3"/></svg>
+          <span>Create ID &amp; Clinic Pics</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="clinic-status-pill">
+          <span class="status-dot"></span>
+          <span>Clinic Open &bull; Live Queue</span>
+        </div>
+        <button id="resetDemoBtn" class="btn btn-ghost btn-sm full-width">Reset Demo Data</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-wrapper">
+      <!-- Top Header with Global Search Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" class="icon-btn mobile-only" aria-label="Open navigation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+          </button>
+          <div class="page-heading">
+            <h1 id="currentViewTitle">Dashboard</h1>
+            <p id="currentDateText" class="muted-text"></p>
+          </div>
+        </div>
+
+        <div class="search-wrapper">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input
+            type="search"
+            id="globalSearchInput"
+            class="search-input"
+            placeholder="Search patient ID, name, token (T-101), or bill..."
+            autocomplete="off"
+          />
+          <button id="clearSearchBtn" class="search-clear hidden" aria-label="Clear search">&times;</button>
+          <div id="globalSearchResults" class="search-dropdown hidden" role="listbox"></div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="quickTokenBtn" class="btn btn-primary btn-sm">+ Issue Token</button>
+          <button id="quickCreateIdBtn" class="btn btn-outline btn-sm">+ Patient ID</button>
+        </div>
+      </header>
+
+      <!-- Main Content Views -->
+      <main class="content-area">
+
+        <!-- ==================== 1. DASHBOARD VIEW ==================== -->
+        <section id="view-dashboard" class="view active">
+          <!-- Dashboard Toolbar with Edit Button -->
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Clinic Overview</h2>
+              <p class="section-subtitle">Manage tokens, patients, bills, and clinic profile in one place.</p>
+            </div>
+            <div class="toolbar-buttons">
+              <button id="toggleDashboardEditBtn" class="btn btn-outline">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                <span id="dashboardEditLabel">Edit Dashboard</span>
+              </button>
+              <button id="openClinicEditModalBtn" class="btn btn-soft">Edit Clinic Info</button>
+            </div>
+          </div>
+
+          <!-- Edit Mode Banner -->
+          <div id="dashboardEditBanner" class="edit-banner hidden">
+            <div>
+              <strong>Dashboard Edit Mode Active:</strong> Click any <em>Edit</em> button on cards, clinic profile, or queue items below to update values directly.
+            </div>
+            <button id="doneDashboardEditBtn" class="btn btn-primary btn-sm">Done Editing</button>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label" id="kpiLabel1">Today's Appointments</span>
+                <button class="dash-edit-chip hidden" data-edit-kpi="1">Edit</button>
+              </div>
+              <div class="kpi-value" id="kpiAppointments">0</div>
+              <div class="kpi-meta" id="kpiAppointmentsMeta">0 waiting in queue</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label" id="kpiLabel2">Active Token</span>
+                <button class="dash-edit-chip hidden" data-edit-kpi="2">Edit</button>
+              </div>
+              <div class="kpi-value accent-teal" id="kpiCurrentToken">—</div>
+              <div class="kpi-meta" id="kpiCurrentTokenMeta">No patient in consultation</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label" id="kpiLabel3">Registered Patients</span>
+                <button class="dash-edit-chip hidden" data-edit-kpi="3">Edit</button>
+              </div>
+              <div class="kpi-value" id="kpiPatients">0</div>
+              <div class="kpi-meta" id="kpiPatientsMeta">Active clinic IDs issued</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label" id="kpiLabel4">Total Revenue</span>
+                <button class="dash-edit-chip hidden" data-edit-kpi="4">Edit</button>
+              </div>
+              <div class="kpi-value" id="kpiRevenue">$0</div>
+              <div class="kpi-meta" id="kpiRevenueMeta">$0 pending invoices</div>
+            </article>
+          </div>
+
+          <!-- Two-Column Dashboard Grid -->
+          <div class="dashboard-grid">
+            <!-- Left: Live Token Queue & Recent Appointments -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Live Token Queue</h3>
+                  <p class="muted-text">Call next patient or update consultation status</p>
+                </div>
+                <div class="card-actions">
+                  <button id="callNextTokenBtn" class="btn btn-primary btn-sm">Call Next Token</button>
+                  <button class="btn btn-ghost btn-sm" data-goto="appointments">View All</button>
+                </div>
+              </div>
+              <div id="dashboardTokenList" class="token-queue-list"></div>
+            </div>
+
+            <!-- Right: Clinic Profile & Pics Preview -->
+            <div class="card clinic-showcase-card">
+              <div class="card-header">
+                <div>
+                  <h3 id="dashClinicTitle">CarePulse Medical Clinic</h3>
+                  <p id="dashClinicSubtitle" class="muted-text">Clinic ID: CLN-2026-884 &bull; Mon–Sat 8:00 AM – 8:00 PM</p>
+                </div>
+                <button class="btn btn-outline btn-sm" data-goto="createid">Clinic Pics &amp; ID</button>
+              </div>
+              <div class="clinic-hero-img-wrap">
+                <img id="dashClinicHeroImg" src="images/clinic-reception.jpg" alt="Modern Clinic Reception" />
+                <div class="clinic-img-badge">
+                  <span id="dashClinicAddress">240 Healthway Blvd, Suite 12</span>
+                </div>
+              </div>
+              <div class="clinic-mini-gallery" id="dashClinicThumbs"></div>
+              <div class="clinic-quick-actions">
+                <button class="btn btn-soft btn-sm" id="dashNewBillBtn">+ Create Bill</button>
+                <button class="btn btn-soft btn-sm" data-goto="createid">+ Create Patient ID</button>
+                <button class="btn btn-soft btn-sm" data-goto="datatable">Open Data Table</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Bills & Patient History Quick Table -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Recent Patient Visits &amp; Bills</h3>
+                <p class="muted-text">Click History to view full medical notes, or Edit in Dashboard Edit Mode</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" data-goto="datatable">Full Data Table &rarr;</button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Patient ID</th>
+                    <th>Patient Name</th>
+                    <th>Doctor</th>
+                    <th>Last Visit / Token</th>
+                    <th>Bill Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboardRecentBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 2. APPOINTMENTS & TOKENS VIEW ==================== -->
+        <section id="view-appointments" class="view">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Appointments &amp; Live Tokens</h2>
+              <p class="section-subtitle">Book appointments, generate queue tokens, and track consultation status.</p>
+            </div>
+            <div class="toolbar-buttons">
+              <button id="callNextTokenBtn2" class="btn btn-soft">Call Next Waiting</button>
+              <button id="openAppointmentModalBtn" class="btn btn-primary">+ Book Appointment / Token</button>
+            </div>
+          </div>
+
+          <!-- Now Serving Highlight Banner -->
+          <div id="nowServingBanner" class="now-serving-banner">
+            <div class="serving-left">
+              <span class="serving-tag">NOW SERVING</span>
+              <div class="serving-token" id="servingTokenNumber">—</div>
+              <div>
+                <h3 id="servingPatientName">No active consultation</h3>
+                <p id="servingDoctorInfo" class="muted-text">Click "Call Next Waiting" or book a token to begin.</p>
+              </div>
+            </div>
+            <div class="serving-actions">
+              <button id="completeCurrentTokenBtn" class="btn btn-primary btn-sm" disabled>Mark Completed</button>
+              <button id="printCurrentTokenBtn" class="btn btn-outline btn-sm" disabled>Print Token Slip</button>
+            </div>
+          </div>
+
+          <!-- Filters -->
+          <div class="filter-bar">
+            <div class="filter-pills" id="tokenStatusFilters">
+              <button class="pill active" data-status="all">All</button>
+              <button class="pill" data-status="Waiting">Waiting</button>
+              <button class="pill" data-status="In Consultation">In Consultation</button>
+              <button class="pill" data-status="Completed">Completed</button>
+              <button class="pill" data-status="Cancelled">Cancelled</button>
+            </div>
+            <input type="search" id="appointmentSearchInput" class="input-sm" placeholder="Filter by token, patient, or doctor..." />
+          </div>
+
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Token #</th>
+                    <th>Patient</th>
+                    <th>Doctor &amp; Dept</th>
+                    <th>Date &amp; Time</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="appointmentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 3. PATIENTS & HISTORY VIEW ==================== -->
+        <section id="view-patients" class="view">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Patients &amp; Medical History</h2>
+              <p class="section-subtitle">Manage registered patients, open medical visit histories, and print Patient ID cards.</p>
+            </div>
+            <div class="toolbar-buttons">
+              <button id="openCreateIdFromPatientsBtn" class="btn btn-primary">+ Simple Create Patient ID</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input type="search" id="patientFilterInput" class="input-sm" placeholder="Search by Patient ID, name, phone, or blood group..." />
+            <select id="patientGenderFilter" class="input-sm">
+              <option value="all">All Genders</option>
+              <option value="Female">Female</option>
+              <option value="Male">Male</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div id="patientsGrid" class="patients-grid"></div>
+        </section>
+
+        <!-- ==================== 4. BILLING & INVOICES VIEW ==================== -->
+        <section id="view-billing" class="view">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Billing &amp; Invoices</h2>
+              <p class="section-subtitle">Generate itemized patient bills, collect payments, and print receipts.</p>
+            </div>
+            <div class="toolbar-buttons">
+              <button id="openBillModalBtn" class="btn btn-primary">+ Create New Bill</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid kpi-grid-3">
+            <article class="kpi-card">
+              <span class="kpi-label">Total Billed</span>
+              <div class="kpi-value" id="billTotalAmount">$0.00</div>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Collected (Paid)</span>
+              <div class="kpi-value accent-teal" id="billPaidAmount">$0.00</div>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Pending Balance</span>
+              <div class="kpi-value accent-amber" id="billPendingAmount">$0.00</div>
+            </article>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-pills" id="billStatusFilters">
+              <button class="pill active" data-bill-status="all">All Invoices</button>
+              <button class="pill" data-bill-status="Paid">Paid</button>
+              <button class="pill" data-bill-status="Pending">Pending</button>
+              <button class="pill" data-bill-status="Partial">Partial</button>
+            </div>
+            <input type="search" id="billSearchInput" class="input-sm" placeholder="Search invoice #, patient name..." />
+          </div>
+
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Invoice #</th>
+                    <th>Patient</th>
+                    <th>Date</th>
+                    <th>Items Summary</th>
+                    <th>Total</th>
+                    <th>Method</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="billsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 5. MASTER DATA TABLE VIEW ==================== -->
+        <section id="view-datatable" class="view">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Master Data Table</h2>
+              <p class="section-subtitle">Search, sort, edit, or export all clinic records in structured tables.</p>
+            </div>
+            <div class="toolbar-buttons">
+              <button id="exportCsvBtn" class="btn btn-outline">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-pills" id="dataTableTabs">
+              <button class="pill active" data-dataset="patients">Patients</button>
+              <button class="pill" data-dataset="appointments">Appointments &amp; Tokens</button>
+              <button class="pill" data-dataset="bills">Bills &amp; Payments</button>
+              <button class="pill" data-dataset="history">Medical History Logs</button>
+            </div>
+            <div class="table-controls-right">
+              <input type="search" id="masterTableSearch" class="input-sm" placeholder="Search table..." />
+              <select id="masterRowsPerPage" class="input-sm">
+                <option value="5">5 rows</option>
+                <option value="10" selected>10 rows</option>
+                <option value="25">25 rows</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table" id="masterDataTable">
+                <thead id="masterTableHead"></thead>
+                <tbody id="masterTableBody"></tbody>
+              </table>
+            </div>
+            <div class="table-pagination">
+              <span id="masterTableInfo" class="muted-text">Showing 0 entries</span>
+              <div class="pagination-btns">
+                <button id="prevPageBtn" class="btn btn-outline btn-sm">Previous</button>
+                <span id="pageIndicator" class="page-indicator">Page 1 of 1</span>
+                <button id="nextPageBtn" class="btn btn-outline btn-sm">Next</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 6. CREATE ID & PICS OF CLINIC VIEW ==================== -->
+        <section id="view-createid" class="view">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Simple Step ID Creator &amp; Pics of Clinic</h2>
+              <p class="section-subtitle">Create a Patient ID Card in 3 easy steps, manage your Clinic ID, and showcase clinic photos.</p>
+            </div>
+          </div>
+
+          <div class="createid-layout">
+            <!-- Left: 3-Step Patient ID Creator -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>3-Step Patient ID Creator</h3>
+                  <p class="muted-text">Fast registration with auto-generated Clinic Patient ID</p>
+                </div>
+                <span id="wizardStepBadge" class="badge badge-teal">Step 1 of 3</span>
+              </div>
+
+              <!-- Stepper Progress -->
+              <div class="stepper">
+                <button type="button" class="step-dot active" data-step="1"><span>1</span> Details</button>
+                <div class="step-line"></div>
+                <button type="button" class="step-dot" data-step="2"><span>2</span> Photo &amp; ID</button>
+                <div class="step-line"></div>
+                <button type="button" class="step-dot" data-step="3"><span>3</span> ID Card</button>
+              </div>
+
+              <form id="patientIdWizardForm">
+                <!-- Step 1 -->
+                <div class="wizard-step active" data-wizard-step="1">
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label for="wizName">Full Name *</label>
+                      <input type="text" id="wizName" required placeholder="e.g. Ayesha Khan" />
+                    </div>
+                    <div class="form-group">
+                      <label for="wizPhone">Phone Number *</label>
+                      <input type="tel" id="wizPhone" required placeholder="e.g. +1 555-0148" />
+                    </div>
+                    <div class="form-group">
+                      <label for="wizAge">Age *</label>
+                      <input type="number" id="wizAge" min="0" max="120" required placeholder="e.g. 29" />
+                    </div>
+                    <div class="form-group">
+                      <label for="wizGender">Gender</label>
+                      <select id="wizGender">
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="wizBlood">Blood Group</label>
+                      <select id="wizBlood">
+                        <option value="O+">O+</option>
+                        <option value="O-">O-</option>
+                        <option value="A+">A+</option>
+                        <option value="A-">A-</option>
+                        <option value="B+">B+</option>
+                        <option value="B-">B-</option>
+                        <option value="AB+">AB+</option>
+                        <option value="AB-">AB-</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="wizAddress">City / Address</label>
+                      <input type="text" id="wizAddress" placeholder="e.g. 45 Maple Street" />
+                    </div>
+                  </div>
+                  <div class="wizard-actions">
+                    <span></span>
+                    <button type="button" id="wizNext1" class="btn btn-primary">Next: Photo &amp; Auto ID &rarr;</button>
+                  </div>
+                </div>
+
+                <!-- Step 2 -->
+                <div class="wizard-step" data-wizard-step="2">
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label for="wizPatientId">Auto-Generated Patient ID</label>
+                      <div class="input-with-btn">
+                        <input type="text" id="wizPatientId" readonly />
+                        <button type="button" id="regenPatientIdBtn" class="btn btn-outline btn-sm">Regenerate</button>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label for="wizEmergency">Emergency Contact</label>
+                      <input type="text" id="wizEmergency" placeholder="e.g. +1 555-0199" />
+                    </div>
+                    <div class="form-group full-span">
+                      <label for="wizPhotoUpload">Upload Patient Photo (Optional)</label>
+                      <input type="file" id="wizPhotoUpload" accept="image/*" />
+                      <small class="muted-text">Or choose a quick color avatar below if no photo is handy.</small>
+                      <div class="avatar-color-picker" id="wizColorPicker">
+                        <button type="button" class="color-swatch active" data-color="#0d9488" style="background:#0d9488"></button>
+                        <button type="button" class="color-swatch" data-color="#2563eb" style="background:#2563eb"></button>
+                        <button type="button" class="color-swatch" data-color="#7c3aed" style="background:#7c3aed"></button>
+                        <button type="button" class="color-swatch" data-color="#db2777" style="background:#db2777"></button>
+                        <button type="button" class="color-swatch" data-color="#ea580c" style="background:#ea580c"></button>
+                      </div>
+                    </div>
+                    <div class="form-group full-span">
+                      <label for="wizAllergies">Allergies / Initial Notes</label>
+                      <input type="text" id="wizAllergies" placeholder="e.g. Penicillin allergy, mild asthma (or None)" />
+                    </div>
+                  </div>
+                  <div class="wizard-actions">
+                    <button type="button" id="wizBack2" class="btn btn-outline">&larr; Back</button>
+                    <button type="button" id="wizNext2" class="btn btn-primary">Preview ID Card &rarr;</button>
+                  </div>
+                </div>
+
+                <!-- Step 3 -->
+                <div class="wizard-step" data-wizard-step="3">
+                  <div class="id-card-preview-wrap">
+                    <div id="liveIdCard" class="patient-id-card">
+                      <div class="id-card-header">
+                        <div>
+                          <div class="id-clinic-name" id="cardClinicName">CarePulse Clinic</div>
+                          <div class="id-clinic-sub" id="cardClinicId">Clinic ID: CLN-2026-884</div>
+                        </div>
+                        <span class="id-badge-tag">PATIENT ID</span>
+                      </div>
+                      <div class="id-card-body">
+                        <div class="id-photo-box" id="cardPhotoBox">
+                          <span id="cardInitials">AK</span>
+                        </div>
+                        <div class="id-details">
+                          <h4 id="cardPatientName">Patient Name</h4>
+                          <p class="id-number" id="cardPatientId">CLN-P-1004</p>
+                          <div class="id-meta-grid">
+                            <span><strong>Age/Sex:</strong> <em id="cardAgeGender">29 / Female</em></span>
+                            <span><strong>Blood:</strong> <em id="cardBlood">O+</em></span>
+                            <span><strong>Phone:</strong> <em id="cardPhone">—</em></span>
+                            <span><strong>Notes:</strong> <em id="cardAllergies">None</em></span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="id-card-footer">
+                        <span id="cardAddress">Address on file</span>
+                        <div class="qr-mock" aria-hidden="true"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="wizard-actions">
+                    <button type="button" id="wizBack3" class="btn btn-outline">&larr; Edit Details</button>
+                    <div class="toolbar-buttons">
+                      <button type="button" id="printWizardIdBtn" class="btn btn-outline">Print ID Card</button>
+                      <button type="submit" class="btn btn-primary">Save Patient ID</button>
+                    </div>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <!-- Right: Clinic ID Setup & Pics of Clinic -->
+            <div class="clinic-right-stack">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Clinic ID &amp; Profile</h3>
+                    <p class="muted-text">Simple clinic identification shown on ID cards, tokens, and bills</p>
+                  </div>
+                </div>
+                <form id="clinicProfileForm" class="form-grid">
+                  <div class="form-group">
+                    <label for="clinicIdInput">Clinic ID</label>
+                    <input type="text" id="clinicIdInput" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="clinicNameInput">Clinic Name</label>
+                    <input type="text" id="clinicNameInput" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="clinicPhoneInput">Clinic Phone</label>
+                    <input type="text" id="clinicPhoneInput" />
+                  </div>
+                  <div class="form-group">
+                    <label for="clinicHoursInput">Hours</label>
+                    <input type="text" id="clinicHoursInput" />
+                  </div>
+                  <div class="form-group full-span">
+                    <label for="clinicAddressInput">Clinic Address</label>
+                    <input type="text" id="clinicAddressInput" />
+                  </div>
+                  <div class="form-group full-span">
+                    <button type="submit" class="btn btn-primary">Save Clinic ID &amp; Info</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Pics of Clinic</h3>
+                    <p class="muted-text">Reception, consultation room, waiting lounge &amp; custom photos</p>
+                  </div>
+                  <label class="btn btn-outline btn-sm upload-label">
+                    + Add Clinic Pic
+                    <input type="file" id="addClinicPhotoInput" accept="image/*" hidden />
+                  </label>
+                </div>
+                <div id="clinicGalleryGrid" class="clinic-gallery-grid"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Appointment / Token Modal -->
+  <div id="appointmentModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="appointmentModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="appointmentModalTitle">Book Appointment &amp; Issue Token</h3>
+        <button class="icon-btn modal-close" data-close-modal="appointmentModal">&times;</button>
+      </div>
+      <form id="appointmentForm" class="modal-body form-grid">
+        <input type="hidden" id="editAppointmentId" />
+        <div class="form-group full-span">
+          <label for="apptPatientSelect">Select Patient *</label>
+          <select id="apptPatientSelect" required></select>
+        </div>
+        <div class="form-group">
+          <label for="apptDoctor">Doctor *</label>
+          <input type="text" id="apptDoctor" list="doctorSuggestions" required placeholder="Dr. Sarah Lin" />
+          <datalist id="doctorSuggestions">
+            <option value="Dr. Sarah Lin">General Medicine</option>
+            <option value="Dr. Omar Farooq">Cardiology</option>
+            <option value="Dr. Maya Patel">Pediatrics</option>
+            <option value="Dr. Daniel Brooks">Orthopedics</option>
+          </datalist>
+        </div>
+        <div class="form-group">
+          <label for="apptDepartment">Department</label>
+          <select id="apptDepartment">
+            <option value="General Medicine">General Medicine</option>
+            <option value="Cardiology">Cardiology</option>
+            <option value="Pediatrics">Pediatrics</option>
+            <option value="Orthopedics">Orthopedics</option>
+            <option value="Dermatology">Dermatology</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="apptDate">Date *</label>
+          <input type="date" id="apptDate" required />
+        </div>
+        <div class="form-group">
+          <label for="apptTime">Time *</label>
+          <input type="time" id="apptTime" required />
+        </div>
+        <div class="form-group">
+          <label for="apptPriority">Priority</label>
+          <select id="apptPriority">
+            <option value="Normal">Normal</option>
+            <option value="Urgent">Urgent</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="apptStatus">Status</label>
+          <select id="apptStatus">
+            <option value="Waiting">Waiting</option>
+            <option value="In Consultation">In Consultation</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-group full-span">
+          <label for="apptReason">Reason / Symptoms</label>
+          <input type="text" id="apptReason" placeholder="e.g. Fever & routine follow-up" />
+        </div>
+        <div class="modal-footer full-span">
+          <button type="button" class="btn btn-outline modal-close" data-close-modal="appointmentModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save &amp; Issue Token</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Patient Edit Modal -->
+  <div id="patientEditModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Edit Patient Details</h3>
+        <button class="icon-btn modal-close" data-close-modal="patientEditModal">&times;</button>
+      </div>
+      <form id="patientEditForm" class="modal-body form-grid">
+        <input type="hidden" id="editPatId" />
+        <div class="form-group">
+          <label for="editPatName">Full Name *</label>
+          <input type="text" id="editPatName" required />
+        </div>
+        <div class="form-group">
+          <label for="editPatPhone">Phone *</label>
+          <input type="tel" id="editPatPhone" required />
+        </div>
+        <div class="form-group">
+          <label for="editPatAge">Age</label>
+          <input type="number" id="editPatAge" min="0" max="120" />
+        </div>
+        <div class="form-group">
+          <label for="editPatGender">Gender</label>
+          <select id="editPatGender">
+            <option value="Female">Female</option>
+            <option value="Male">Male</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editPatBlood">Blood Group</label>
+          <select id="editPatBlood">
+            <option value="O+">O+</option><option value="O-">O-</option>
+            <option value="A+">A+</option><option value="A-">A-</option>
+            <option value="B+">B+</option><option value="B-">B-</option>
+            <option value="AB+">AB+</option><option value="AB-">AB-</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editPatAddress">Address</label>
+          <input type="text" id="editPatAddress" />
+        </div>
+        <div class="form-group full-span">
+          <label for="editPatAllergies">Allergies / Alerts</label>
+          <input type="text" id="editPatAllergies" />
+        </div>
+        <div class="modal-footer full-span">
+          <button type="button" class="btn btn-outline modal-close" data-close-modal="patientEditModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Patient History & Add Visit Modal -->
+  <div id="patientHistoryModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="historyPatientTitle">Patient Medical History</h3>
+          <p id="historyPatientMeta" class="muted-text"></p>
+        </div>
+        <button class="icon-btn modal-close" data-close-modal="patientHistoryModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="history-top-bar">
+          <div id="historyPatientBadges" class="badge-row"></div>
+          <button id="toggleAddVisitBtn" class="btn btn-primary btn-sm">+ Add Visit Record</button>
+        </div>
+
+        <!-- Add Visit Record Form -->
+        <form id="addVisitForm" class="card nested-card form-grid hidden">
+          <input type="hidden" id="visitPatientId" />
+          <div class="form-group">
+            <label for="visitDate">Visit Date *</label>
+            <input type="date" id="visitDate" required />
+          </div>
+          <div class="form-group">
+            <label for="visitDoctor">Doctor *</label>
+            <input type="text" id="visitDoctor" required placeholder="Dr. Sarah Lin" />
+          </div>
+          <div class="form-group">
+            <label for="visitVitals">Vitals (BP / Temp / Pulse)</label>
+            <input type="text" id="visitVitals" placeholder="120/80 mmHg, 98.4°F, 74 bpm" />
+          </div>
+          <div class="form-group">
+            <label for="visitDiagnosis">Diagnosis *</label>
+            <input type="text" id="visitDiagnosis" required placeholder="e.g. Seasonal Viral Rhinitis" />
+          </div>
+          <div class="form-group full-span">
+            <label for="visitPrescription">Prescription &amp; Dosage</label>
+            <input type="text" id="visitPrescription" placeholder="e.g. Paracetamol 500mg BID x 3 days" />
+          </div>
+          <div class="form-group full-span">
+            <label for="visitNotes">Clinical Notes</label>
+            <textarea id="visitNotes" rows="2" placeholder="Follow-up instructions or lab recommendations..."></textarea>
+          </div>
+          <div class="modal-footer full-span">
+            <button type="button" id="cancelAddVisitBtn" class="btn btn-outline btn-sm">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm">Save Visit to History</button>
+          </div>
+        </form>
+
+        <div id="historyTimeline" class="history-timeline"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Billing / Invoice Modal -->
+  <div id="billModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="billModalTitle">Create Patient Bill</h3>
+        <button class="icon-btn modal-close" data-close-modal="billModal">&times;</button>
+      </div>
+      <form id="billForm" class="modal-body">
+        <input type="hidden" id="editBillId" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="billPatientSelect">Patient *</label>
+            <select id="billPatientSelect" required></select>
+          </div>
+          <div class="form-group">
+            <label for="billDate">Invoice Date *</label>
+            <input type="date" id="billDate" required />
+          </div>
+          <div class="form-group">
+            <label for="billMethod">Payment Method</label>
+            <select id="billMethod">
+              <option value="Card">Card</option>
+              <option value="Cash">Cash</option>
+              <option value="UPI / Online">UPI / Online</option>
+              <option value="Insurance">Insurance</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="billStatus">Status</label>
+            <select id="billStatus">
+              <option value="Paid">Paid</option>
+              <option value="Pending">Pending</option>
+              <option value="Partial">Partial</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bill-items-section">
+          <div class="bill-items-header">
+            <h4>Billable Items</h4>
+            <button type="button" id="addBillItemBtn" class="btn btn-soft btn-sm">+ Add Line Item</button>
+          </div>
+          <div id="billItemsContainer" class="bill-items-list"></div>
+        </div>
+
+        <div class="bill-summary-box">
+          <div class="form-group-inline">
+            <label for="billDiscount">Discount ($)</label>
+            <input type="number" id="billDiscount" min="0" step="0.01" value="0" />
+          </div>
+          <div class="form-group-inline">
+            <label for="billTax">Tax (%)</label>
+            <input type="number" id="billTax" min="0" max="50" step="0.5" value="5" />
+          </div>
+          <div class="bill-total-display">
+            <span>Grand Total:</span>
+            <strong id="billComputedTotal">$0.00</strong>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline modal-close" data-close-modal="billModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Invoice</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Printable Preview Modal (ID Card / Token Slip / Invoice) -->
+  <div id="printModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header no-print">
+        <h3 id="printModalTitle">Print Preview</h3>
+        <button class="icon-btn modal-close" data-close-modal="printModal">&times;</button>
+      </div>
+      <div id="printPreviewContent" class="modal-body print-area"></div>
+      <div class="modal-footer no-print">
+        <button type="button" class="btn btn-outline modal-close" data-close-modal="printModal">Close</button>
+        <button type="button" id="triggerBrowserPrintBtn" class="btn btn-primary">Print</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dashboard KPI Label / Target Edit Modal -->
+  <div id="kpiEditModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Edit Dashboard Card</h3>
+        <button class="icon-btn modal-close" data-close-modal="kpiEditModal">&times;</button>
+      </div>
+      <form id="kpiEditForm" class="modal-body form-grid">
+        <input type="hidden" id="editKpiSlot" />
+        <div class="form-group full-span">
+          <label for="editKpiTitle">Card Title</label>
+          <input type="text" id="editKpiTitle" required />
+        </div>
+        <div class="form-group full-span">
+          <label for="editKpiNote">Custom Subtitle / Target Note</label>
+          <input type="text" id="editKpiNote" placeholder="Leave blank for automatic live count" />
+        </div>
+        <div class="modal-footer full-span">
+          <button type="button" class="btn btn-outline modal-close" data-close-modal="kpiEditModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update Card</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="photoLightboxModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="lightboxTitle">Clinic Photo</h3>
+        <button class="icon-btn modal-close" data-close-modal="photoLightboxModal">&times;</button>
+      </div>
+      <div class="modal-body lightbox-body">
+        <img id="lightboxImg" src="" alt="Clinic view" />
+        <p id="lightboxCaption" class="muted-text"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
